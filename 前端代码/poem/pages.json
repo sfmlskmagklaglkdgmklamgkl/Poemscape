@@ -1,0 +1,76 @@
+{
+	"pages": [
+		//pages数组中第一项表示应用启动页，参考：https://uniapp.dcloud.io/collocation/pages
+		{
+			"path" : "pages/study/study",
+			"style" : 
+			{
+				"navigationBarTitleText" : "",
+				"backgroundColor": "#F7F3E8",
+				"enablePullDownRefresh" : false,
+				"navigationStyle": "custom"
+			}
+		},{
+			"path" : "pages/user/user",
+			"style" : 
+			{
+				"navigationBarTitleText" : "",
+				"backgroundColor": "#F7F3E8",
+				"enablePullDownRefresh" : false,
+				"navigationStyle": "custom"
+			}
+		},{
+		  "path": "pages/game/game",
+		  "style": {
+		    "navigationBarTitleText": "雅趣",
+			"backgroundColor": "#F7F3E8",
+			"navigationStyle": "custom"
+		  }
+		},
+		{
+		  "path": "pages/front/front",
+		  "style": {
+		    "navigationBarTitleText": "诗境",
+			"backgroundColor": "#F7F3E8",
+			"navigationStyle": "custom"
+		  }
+		},
+		{
+		  "path": "pages/model/model",
+		  "style": {
+		    "navigationBarTitleText": "AI对话",
+			"backgroundColor": "#F7F3E8",
+			"navigationStyle": "custom"
+		  }
+		},
+		{
+		  "path": "pages/select/select",
+		  "style": {
+		    "navigationBarTitleText": "搜索",
+			"backgroundColor": "#F7F3E8",
+			"navigationStyle": "custom"
+		  }
+		},
+		{
+		  "path": "pages/game2/game2",
+		  "style": {
+		    "navigationBarTitleText": "诗途",
+			"navigationStyle": "custom"
+		  }
+		},
+		{
+		  "path": "pages/game1/game1",
+		  "style": {
+		    "navigationBarTitleText": "诗词消消乐",
+			"navigationStyle": "custom"
+		  }
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "诗境",
+		"navigationBarBackgroundColor": "#F7F3E8",
+		"backgroundColor": "#F7F3E8"
+	},
+	"uniIdRouter": {}
+}

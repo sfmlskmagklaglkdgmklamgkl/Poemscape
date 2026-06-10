@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PoemScape - 诗境 · 幻梦</title>
+    <script src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;700&family=Zhi+Mang+Xing&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ================= 核心变量 ================= */
+        :root {
+            --c-primary: #1e3c38;       /* 黛绿 */
+            --c-secondary: #2b5550;     /* 浅黛 */
+            --c-accent: #c0392b;        /* 朱砂 */
+            --c-gold: #d4af37;          /* 鎏金 */
+            --c-gold-light: #f3e5ab;    /* 浅金 */
+            --c-paper: #fdfbf7;         /* 宣纸白 */
+            --c-ink: #2c2c2c;           /* 浓墨 */
+            --c-jade: rgba(255, 255, 255, 0.85); /* 玉质半透明 */
+            --shadow-float: 0 8px 32px rgba(30, 60, 56, 0.25);
+            --font-title: 'Ma Shan Zheng', cursive;
+            --font-body: 'Noto Serif SC', serif;
+            --safe-bottom: env(safe-area-inset-bottom);
+            
+            /* 移植自代码1的颜色变量 */
+            --bg-paper-nav: #F7F3E8;
+            --stone-400: #a8a29e;
+            --stone-500: #78716c;
+            --stone-600: #57534e;
+            --stone-800: #292524;
+            --red-800: #991b1b;
+        }
+
+        /* ================= 基础重置 ================= */
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            background-color: var(--c-paper);
+            font-family: var(--font-body);
+            color: var(--c-ink);
+            min-height: 100vh;
+            overflow-x: hidden;
+            /* 复杂背景纹理 */
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(192, 57, 43, 0.05) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(212, 175, 55, 0.1) 0%, transparent 20%);
+            /* 为底部导航栏留出空间 */
+            padding-bottom: calc(4rem + var(--safe-bottom));
+        }
+
+        /* 隐藏滚动条 */
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+
+        /* ================= 动效类 ================= */
+        @keyframes flowGradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(20px); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+
+        @keyframes pulseGold {
+            0% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(212, 175, 55, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); }
+        }
+
+        .anim-enter { animation: floatUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+        .delay-1 { animation-delay: 0.1s; }
+        .delay-2 { animation-delay: 0.2s; }
+        .delay-3 { animation-delay: 0.3s; }
+
+        /* ================= 背景层 ================= */
+        .bg-canvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none;
+        }
+        
+        /* 底部远山装饰 */
+        .mountain-layer {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 35vh; z-index: -1;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%231e3c38' fill-opacity='0.1' d='M0,224L48,213.3C96,203,192,181,288,181.3C384,181,480,203,576,224C672,245,768,267,864,250.7C960,235,1056,181,1152,165.3C1248,149,1344,171,1392,181.3L1440,192L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
+            background-size: cover;
+            background-position: bottom;
+            mask-image: linear-gradient(to top, black, transparent);
+        }
+
+        /* ================= 布局组件 ================= */
+        .app-container {
+            max-width: 600px; margin: 0 auto; padding: 20px; position: relative;
+        }
+
+        /* 顶部导航 */
+        .header-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 5px; margin-bottom: 20px;
+        }
+        .app-logo {
+            font-family: var(--font-title); font-size: 28px; color: var(--c-primary);
+            text-shadow: 2px 2px 0px rgba(212, 175, 55, 0.2);
+            position: relative;
+        }
+        .app-logo::after {
+            content: ''; position: absolute; bottom: -5px; left: 0; width: 40%; height: 3px;
+            background: linear-gradient(to right, var(--c-accent), transparent);
+            border-radius: 2px;
+        }
+
+        /* 每日诗词胶囊 */
+        .daily-poem-pill {
+            background: rgba(255,255,255,0.6);
+            backdrop-filter: blur(5px);
+            padding: 5px 15px;
+            border-radius: 50px;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            font-size: 12px;
+            color: var(--c-secondary);
+            max-width: 60%;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        /* ================= 华丽卡片风格 ================= */
+        .jade-card {
+            background: var(--c-jade);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 20px;
+            position: relative;
+            box-shadow: var(--shadow-float);
+            border: 1px solid rgba(255,255,255,0.6);
+            overflow: hidden;
+        }
+        /* 金色边角装饰 */
+        .jade-card::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 4px;
+            background: linear-gradient(90deg, transparent, var(--c-gold), transparent);
+            opacity: 0.5;
+        }
+
+        /* 按钮风格 */
+        .btn-royal {
+            background: linear-gradient(135deg, var(--c-primary), #0e2420);
+            color: var(--c-gold-light);
+            border: none;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-family: var(--font-body);
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(30, 60, 56, 0.4);
+            transition: all 0.3s;
+            position: relative; overflow: hidden;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .btn-royal::after {
+            content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+            transform: rotate(45deg);
+            animation: flowGradient 3s infinite;
+        }
+        .btn-royal:active { transform: scale(0.96); }
+
+        .btn-ghost {
+            background: transparent; border: 1px solid var(--c-primary); color: var(--c-primary);
+        }
+
+        /* 输入框风格 */
+        .input-scroll {
+            width: 100%; background: rgba(255,255,255,0.5);
+            border: none; border-bottom: 2px solid var(--c-primary);
+            padding: 15px; font-size: 16px; font-family: var(--font-body);
+            color: var(--c-primary); outline: none;
+            transition: background 0.3s; border-radius: 8px 8px 0 0;
+        }
+        .input-scroll:focus { background: rgba(255,255,255,0.8); }
+
+        /* ================= 页面：首页 ================= */
+        .profile-header {
+            display: flex; align-items: center; position: relative; z-index: 1;
+        }
+        .avatar-frame {
+            width: 90px; height: 90px; border-radius: 24px; 
+            background: linear-gradient(135deg, var(--c-gold), var(--c-paper));
+            padding: 3px; margin-right: 20px;
+            transform: rotate(-5deg);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        .avatar-inner {
+            width: 100%; height: 100%; background: #333; border-radius: 21px; overflow: hidden;
+            position: relative;
+        }
+        .avatar-inner img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .user-meta h2 { font-family: var(--font-title); font-size: 32px; color: var(--c-primary); margin-bottom: 5px; }
+        .rank-badge {
+            display: inline-block; background: var(--c-accent); color: white;
+            padding: 2px 10px; border-radius: 4px 12px 4px 12px; font-size: 12px;
+            box-shadow: 0 2px 8px rgba(192, 57, 43, 0.3);
+        }
+
+        /* 快捷入口网格 */
+        .nav-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 25px 0;
+        }
+        .nav-card {
+            background: linear-gradient(135deg, rgba(255,255,255,0.7), rgba(255,255,255,0.4));
+            padding: 20px; border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.5);
+            display: flex; flex-direction: column; justify-content: space-between;
+            height: 120px; cursor: pointer; transition: transform 0.3s;
+            position: relative; overflow: hidden;
+        }
+        .nav-card:hover { transform: translateY(-5px); }
+        .nav-card h3 { font-family: var(--font-title); font-size: 20px; color: var(--c-primary); z-index: 2; }
+        .nav-card p { font-size: 12px; color: var(--c-secondary); opacity: 0.8; z-index: 2; }
+        .nav-bg-icon {
+            position: absolute; bottom: -10px; right: -10px; font-size: 60px; opacity: 0.1;
+            color: var(--c-primary); transform: rotate(-15deg);
+        }
+
+        /* 列表区域 */
+        .tab-bar { display: flex; gap: 30px; margin-bottom: 15px; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 10px; }
+        .tab-item { 
+            font-size: 16px; color: #999; cursor: pointer; transition: all 0.3s; position: relative;
+        }
+        .tab-item.active { 
+            color: var(--c-primary); font-weight: bold; font-size: 18px; 
+        }
+        .tab-item.active::after {
+            content: 'Wait'; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%);
+            width: 20px; height: 3px; background: var(--c-accent); border-radius: 2px;
+            content: '';
+        }
+
+        .scroll-list { max-height: 40vh; overflow-y: auto; padding-right: 5px; }
+        .list-row {
+            display: flex; align-items: center; padding: 12px; margin-bottom: 10px;
+            background: rgba(255,255,255,0.4); border-radius: 8px;
+            border-left: 3px solid transparent; transition: all 0.2s;
+        }
+        .list-row:hover { background: rgba(255,255,255,0.8); border-left-color: var(--c-gold); }
+        .row-icon { 
+            width: 40px; height: 40px; background: var(--c-primary); color: var(--c-gold);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 18px; margin-right: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        /* ================= 页面：签到 ================= */
+        .calendar-wrapper { text-align: center; }
+        .calendar-header { 
+            font-family: var(--font-title); font-size: 24px; color: var(--c-primary); margin-bottom: 20px; 
+            border-bottom: 1px dashed var(--c-gold); padding-bottom: 10px; display: inline-block;
+        }
+        .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+        .day-cell {
+            aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+            font-size: 14px; border-radius: 8px; color: var(--c-secondary);
+            position: relative;
+        }
+        .day-cell.checked {
+            background: var(--c-primary); color: var(--c-gold);
+            box-shadow: 0 2px 8px rgba(30, 60, 56, 0.3);
+        }
+        .day-cell.today { border: 1px solid var(--c-accent); color: var(--c-accent); font-weight: bold; }
+        
+        .seal-area { 
+            height: 160px; display: flex; justify-content: center; align-items: center; margin-top: 20px; 
+        }
+        .seal-btn {
+            width: 100px; height: 100px; border: 4px solid var(--c-accent);
+            border-radius: 12px; color: var(--c-accent);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Zhi Mang Xing', cursive; font-size: 36px;
+            transform: rotate(-15deg); cursor: pointer;
+            background: rgba(255,255,255,0.9);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 10px 30px rgba(192, 57, 43, 0.2);
+            position: relative;
+        }
+        .seal-btn::before {
+            content: ''; position: absolute; top: 5px; left: 5px; right: 5px; bottom: 5px;
+            border: 2px dashed var(--c-accent); opacity: 0.5; border-radius: 6px;
+        }
+        .seal-btn:active { transform: scale(0.9) rotate(-15deg); }
+        .seal-btn.stamped {
+            background: var(--c-accent); color: white; border-color: transparent;
+            animation: pulseGold 2s infinite; cursor: default;
+        }
+        .seal-btn.stamped::before { border-color: rgba(255,255,255,0.5); }
+
+        /* ================= 页面：计划 ================= */
+        .plan-progress {
+            display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px;
+        }
+        .big-number { font-size: 48px; font-family: var(--font-title); color: var(--c-primary); line-height: 1; }
+        .sub-text { font-size: 12px; color: var(--c-secondary); opacity: 0.7; }
+        
+        .plan-item {
+            background: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40' fill='%23d4af37' fill-opacity='0.05'/%3E%3C/svg%3E");
+            background-color: white;
+            margin-bottom: 12px; padding: 15px; border-radius: 2px 12px 2px 12px;
+            display: flex; align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: all 0.3s;
+        }
+        .plan-item.done { opacity: 0.6; filter: grayscale(1); }
+        .plan-item.done .plan-text { text-decoration: line-through; }
+        
+        .custom-checkbox {
+            width: 24px; height: 24px; border: 2px solid var(--c-primary);
+            border-radius: 50%; margin-right: 15px; display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+        }
+        .custom-checkbox.checked { background: var(--c-primary); }
+        .custom-checkbox.checked::after { content: '✔'; color: var(--c-gold); font-size: 14px; }
+
+        /* ================= 模态框 ================= */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(30, 60, 56, 0.6); backdrop-filter: blur(5px);
+            z-index: 100; display: flex; align-items: center; justify-content: center;
+        }
+        .login-scroll {
+            width: 85%; max-width: 400px;
+            background: #fdfbf7;
+            padding: 40px 30px;
+            border-radius: 4px;
+            position: relative;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+            background-image: linear-gradient(to bottom, #fdfbf7 0%, #f4f1ea 100%);
+            border-top: 10px solid var(--c-primary);
+            border-bottom: 10px solid var(--c-primary);
+        }
+        .login-scroll::before, .login-scroll::after {
+            content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+            width: 90%; height: 4px; background: var(--c-gold);
+        }
+        .login-scroll::before { top: 10px; }
+        .login-scroll::after { bottom: 10px; }
+
+        /* ================= 移植自代码1的导航栏样式 (替换了原有的玻璃样式) ================= */
+        .nav-style-1-container {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            z-index: 50;
+            max-width: 600px; /* 保持 Code 2 的限制 */
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(247, 243, 232, 0.85); /* 移植背景色 */
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(255,255,255,0.3);
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.02);
+        }
+
+        .nav-style-1-box {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            height: 3.5rem; /* h-14 */
+            padding-bottom: var(--safe-bottom);
+            padding-left: 0.5rem;
+            padding-right: 0.5rem;
+            box-sizing: content-box;
+        }
+
+        .nav-style-1-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            color: var(--stone-400);
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+
+        .nav-style-1-item:hover {
+            color: var(--stone-600);
+        }
+        
+        /* 激活状态 */
+        .nav-style-1-item.active {
+            color: var(--red-800);
+            font-weight: bold;
+        }
+
+        .nav-style-1-item i {
+            width: 24px;
+            height: 24px;
+            stroke-width: 1.5;
+        }
+        .nav-style-1-item.active i {
+            stroke-width: 1.5; /* 如有需要可加粗 */
+        }
+
+        .nav-style-1-text {
+            font-size: 10px;
+            margin-top: 2px;
+            font-weight: 500;
+        }
+
+        /* 中间悬浮按钮样式 (移植自 Code 1) */
+        .center-btn-group {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+		.center-btn-circle {
+		            position: absolute;
+		            top: -1.5rem; /* -top-6 */
+		            background-color: #1A1A1A;
+		            border-radius: 50%; /* 强制正圆 */
+		            
+		            /* --- 修改开始：显式设定宽高，确保由方变圆 --- */
+		            width: 3.5rem;  /* 约 56px，强制固定宽度 */
+		            height: 3.5rem; /* 约 56px，强制固定高度（需与宽度一致） */
+		            display: flex;  /* 使用 Flex 布局 */
+		            align-items: center; /* 垂直居中 */
+		            justify-content: center; /* 水平居中 */
+		            padding: 0; /* 取消 padding，改用宽高控制 */
+		            /* --- 修改结束 --- */
+		
+		            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+		            border: 4px solid var(--bg-paper-nav);
+		            transition: transform 0.3s;
+		        }
+
+        .center-btn-group:active .center-btn-circle {
+            transform: scale(0.95);
+        }
+
+        .center-btn-text {
+            font-size: 10px;
+            margin-top: 1.5rem; /* mt-6 */
+            color: var(--stone-500);
+            font-weight: 500;
+            transition: color 0.3s;
+        }
+        
+        .center-btn-group:hover .center-btn-text {
+            color: var(--stone-800);
+        }
+        
+        .center-btn-icon {
+            color: white;
+            width: 24px;
+            height: 24px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <canvas id="particle-canvas" class="bg-canvas"></canvas>
+    <div class="mountain-layer"></div>
+
+    <div class="app-container">
+        
+        <div class="header-bar anim-enter">
+            <div class="app-logo">诗境</div>
+            <div class="daily-poem-pill">
+                <span style="color:var(--c-accent)">❝</span> {{ dailyPoem }}
+            </div>
+        </div>
+
+        <div v-if="currentPage === 'home'" class="anim-enter">
+            
+            <div class="jade-card" @click="!isLogin ? showLoginModal = true : null">
+                <div v-if="!isLogin" style="display:flex; align-items:center;">
+                    <div class="avatar-frame">
+                        <div class="avatar-inner" style="display:flex;align-items:center;justify-content:center;background:#1e3c38;">
+                            <span style="font-family:'Ma Shan Zheng';color:var(--c-gold);font-size:32px;">隐</span>
+                        </div>
+                    </div>
+                    <div class="user-meta">
+                        <h2>未名雅士</h2>
+                        <p style="color:var(--c-secondary);font-size:14px;">点击入世，共赴诗约</p>
+                    </div>
+                </div>
+
+                <div v-else style="display:flex; align-items:center;">
+                    <div class="avatar-frame">
+                        <div class="avatar-inner">
+                            <img :src="userInfo.avatar_url || 'https://api.dicebear.com/7.x/adventurer/svg?seed=Felix'" alt="avatar">
+                        </div>
+                    </div>
+                    <div class="user-meta" style="flex:1">
+                        <h2>{{ userInfo.username }}</h2>
+                        <span class="rank-badge">琅琊榜 · 第 {{ userInfo.rank || '-' }} 名</span>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:32px; font-weight:bold; color:var(--c-accent); font-family:var(--font-title)">{{ userInfo.study_points }}</div>
+                        <div style="font-size:12px; color:var(--c-secondary)">灵感值</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="nav-grid delay-1">
+                <div class="nav-card" @click="handleCheckInNav">
+                    <div>
+                        <h3>每日签到</h3>
+                        <p>{{ userInfo.is_checked_in ? '今日已阅' : '前往盖章' }}</p>
+                    </div>
+                    <div class="nav-bg-icon">??</div>
+                    <div v-if="!userInfo.is_checked_in" style="position:absolute; top:10px; right:10px; width:10px; height:10px; background:var(--c-accent); border-radius:50%;"></div>
+                </div>
+                <div class="nav-card" @click="goToPlan" style="background: linear-gradient(135deg, rgba(212, 175, 55, 0.1), rgba(255,255,255,0.6)); border-color:var(--c-gold-light);">
+                    <div>
+                        <h3>修习日课</h3>
+                        <p>温故知新</p>
+                    </div>
+                    <div class="nav-bg-icon" style="color:var(--c-gold)">??</div>
+                </div>
+            </div>
+
+            <div class="jade-card delay-2" style="min-height: 300px;">
+                <div class="tab-bar font-calligraphy">
+                    <div class="tab-item" :class="{active: currentTab === 0}" @click="currentTab = 0">个人成就</div>
+                    <div class="tab-item" :class="{active: currentTab === 1}" @click="currentTab = 1">琅琊榜单</div>
+                </div>
+
+                <div class="scroll-list">
+                    <div v-if="currentTab === 0">
+                        <div class="list-row" v-for="(item, index) in achievements" :key="index" :style="{opacity: item.is_unlocked ? 1 : 0.6, filter: item.is_unlocked ? 'none' : 'grayscale(1)'}">
+                            <div class="row-icon">
+                                {{ item.is_unlocked ? '??' : '??' }}
+                            </div>
+                            <div style="flex:1">
+                                <div style="font-weight:bold; color:var(--c-primary)">{{ item.name }}</div>
+                                <div style="font-size:12px; color:var(--c-secondary); margin-top:2px;">{{ item.description }}</div>
+                            </div>
+                        </div>
+                        <div v-if="achievements.length === 0" style="text-align:center; padding:30px; color:#999;">暂无成就</div>
+                    </div>
+
+                    <div v-if="currentTab === 1">
+                        <div class="list-row" v-for="(user, index) in leaderboard" :key="index">
+                            <div style="font-family:var(--font-title); font-size:24px; color:var(--c-accent); width:30px; text-align:center; margin-right:10px;">{{ index + 1 }}</div>
+                            <img :src="user.avatar_url || 'https://api.dicebear.com/7.x/adventurer/svg?seed='+index" style="width:36px; height:36px; border-radius:50%; border:2px solid white; margin-right:10px;">
+                            <div style="flex:1; font-weight:bold;">{{ user.username }}</div>
+                            <div style="color:var(--c-accent); font-weight:bold;">{{ user.study_points }}</div>
+                        </div>
+                        <div v-if="leaderboard.length === 0" style="text-align:center; padding:30px; color:#999;">榜单加载中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="currentPage === 'checkin'" class="anim-enter">
+            <div style="margin-bottom:20px; color:var(--c-primary); cursor:pointer; font-weight:bold;" @click="currentPage = 'home'">❮ 返回雅舍</div>
+            
+            <div class="jade-card calendar-wrapper">
+                <div class="calendar-header">{{ currentYear }}年 {{ currentMonth }}月</div>
+                <div class="days-grid">
+                    <div v-for="d in ['日','一','二','三','四','五','六']" style="font-size:12px; color:var(--c-secondary); padding:5px;">{{ d }}</div>
+                    <div v-for="n in startEmptyDays" :key="'e'+n"></div>
+                    <div class="day-cell" 
+                         v-for="day in daysInMonth" 
+                         :key="day.date"
+                         :class="{ 'today': day.isToday, 'checked': day.isChecked }">
+                        {{ day.dayNum }}
+                        <div v-if="day.isChecked" style="position:absolute; bottom:2px; width:4px; height:4px; background:var(--c-gold); border-radius:50%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="seal-area">
+                <div class="seal-btn" :class="{ 'stamped': userInfo.is_checked_in }" @click="doCheckIn">
+                    <div style="writing-mode: vertical-rl;">
+                        {{ userInfo.is_checked_in ? '已阅' : '签到' }}
+                    </div>
+                </div>
+            </div>
+            <p style="text-align:center; color:var(--c-secondary); font-size:13px; margin-top:10px;">
+                {{ userInfo.is_checked_in ? '今日功课已毕，灵感充盈' : '点击朱印，积攒灵感' }}
+            </p>
+            <div style="text-align:center; margin-top:20px;">
+                <span style="font-size:12px; color:var(--c-secondary)">连续修习</span>
+                <span style="font-family:var(--font-title); font-size:32px; color:var(--c-accent); margin:0 5px;">{{ continuousDays }}</span>
+                <span style="font-size:12px; color:var(--c-secondary)">天</span>
+            </div>
+        </div>
+
+        <div v-if="currentPage === 'plan'" class="anim-enter">
+            <div style="margin-bottom:20px; color:var(--c-primary); cursor:pointer; font-weight:bold;" @click="currentPage = 'home'">❮ 返回雅舍</div>
+
+            <div class="jade-card">
+                <div class="plan-progress">
+                    <div>
+                        <div class="sub-text">今日完成</div>
+                        <div class="big-number">{{ completedCount }} <span style="font-size:20px;color:var(--c-secondary)">/ {{ plans.length }}</span></div>
+                    </div>
+                    <div style="text-align:right">
+                        <div style="font-family:var(--font-title); font-size:24px; color:var(--c-accent);">{{ completionRate }}%</div>
+                        <div class="sub-text">修习进度</div>
+                    </div>
+                </div>
+                <div style="height:6px; background:rgba(0,0,0,0.05); border-radius:3px; overflow:hidden;">
+                    <div :style="{width: completionRate + '%', background: 'var(--c-accent)', height:'100%', transition:'width 0.5s'}"></div>
+                </div>
+            </div>
+
+            <div style="display:flex; margin-bottom:25px;">
+                <input class="input-scroll" v-model="newPlanTitle" placeholder="在此立项（按回车确认）..." @keyup.enter="handleAddPlan">
+                <button class="btn-royal" style="border-radius: 0 8px 8px 0; margin-left:-5px;" @click="handleAddPlan">立项</button>
+            </div>
+
+            <div class="plan-list">
+                <div class="plan-item anim-enter" v-for="(plan, index) in plans" :key="plan.id" :class="{done: plan.is_completed}" :style="{animationDelay: index * 0.05 + 's'}" @click="handleTogglePlan(plan)">
+                    <div class="custom-checkbox" :class="{checked: plan.is_completed}"></div>
+                    <div style="flex:1">
+                        <div class="plan-text" style="font-size:16px; font-weight:bold; color:var(--c-ink)">{{ plan.title }}</div>
+                        <div style="font-size:12px; color:var(--c-secondary); margin-top:4px;">{{ formatTimeAsAncient(plan.created_at) }} · 立</div>
+                    </div>
+                    <div style="color:#ccc; padding:10px;" @click.stop="handleDeletePlan(plan.id, index)">✕</div>
+                </div>
+                <div v-if="plans.length === 0" style="text-align:center; padding:40px; color:var(--c-secondary);">
+                    <div style="font-size:40px; opacity:0.3; margin-bottom:10px;">??</div>
+                    <p>纸上得来终觉浅，绝知此事要躬行</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="modal-overlay" v-if="showLoginModal" @click.self="showLoginModal = false">
+        <div class="login-scroll anim-enter">
+            <div style="position:absolute; top:10px; right:15px; font-size:24px; color:var(--c-secondary); cursor:pointer;" @click="showLoginModal = false">×</div>
+            <h2 style="font-family:var(--font-title); text-align:center; font-size:32px; color:var(--c-primary); margin-bottom:30px;">登入诗境</h2>
+            
+            <div style="margin-bottom:20px;">
+                <input class="input-scroll" style="background:transparent; border-bottom:1px solid #ddd;" v-model="loginForm.username" placeholder="雅号 (用户名)">
+            </div>
+            <div style="margin-bottom:30px;">
+                <input class="input-scroll" style="background:transparent; border-bottom:1px solid #ddd;" type="password" v-model="loginForm.password" placeholder="密匙 (密码)">
+            </div>
+
+            <button class="btn-royal" style="width:100%" @click="handleLogin">进入诗境</button>
+        </div>
+    </div>
+    
+    <div class="nav-style-1-container">
+        <div class="nav-style-1-box">
+            
+            <div class="nav-style-1-item" @click="goToHome">
+                <i data-lucide="home"></i>
+                <span class="nav-style-1-text">诗境</span>
+            </div>
+            
+            <div class="nav-style-1-item" @click="goToStudyPage()">
+                <i data-lucide="book-open"></i>
+                <span class="nav-style-1-text">学习</span>
+            </div>
+            
+            <div class="nav-style-1-item">
+                <div class="center-btn-group group" @click="goToModelPage"> 
+                    <div class="center-btn-circle">
+                        <i data-lucide="bot" class="center-btn-icon"></i>
+                    </div>
+                    <span class="center-btn-text">AI问答</span>
+                </div>
+            </div>
+            
+            <div class="nav-style-1-item" @click="goToGamePage">
+                <i data-lucide="dices"></i>
+                <span class="nav-style-1-text">雅趣</span>
+            </div>
+            
+            <div class="nav-style-1-item active" @click="goToUserPage">
+                <i data-lucide="user"></i>
+                <span class="nav-style-1-text">我的</span>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+createApp({
+    setup() {
+        // --- 核心状态 ---
+        const API_BASE = 'http://127.0.0.1:5000/api';
+        const currentPage = ref('home'); 
+        const isLogin = ref(false);
+        const showLoginModal = ref(false);
+        const userId = ref(localStorage.getItem('user_id'));
+        
+        // --- 数据 ---
+        const userInfo = ref({ id: null, username: '未名', avatar_url: '', rank: '-', study_points: 0, is_checked_in: false });
+        const loginForm = ref({ username: '', password: '' });
+        const currentTab = ref(0);
+        const achievements = ref([]);
+        const leaderboard = ref([]);
+        
+        // 签到数据
+        const currentYear = ref(new Date().getFullYear());
+        const currentMonth = ref(new Date().getMonth() + 1);
+        const checkInHistory = ref([]);
+        const continuousDays = ref(0);
+
+        // 计划数据
+        const newPlanTitle = ref('');
+        const plans = ref([]);
+
+        // 拓展功能：每日诗词
+        const poems = [
+            "人生若只如初见，何事秋风悲画扇。",
+            "曾经沧海难为水，除却巫山不是云。",
+            "玲珑骰子安红豆，入骨相思知不知。",
+            "桃之夭夭，灼灼其华。",
+            "大鹏一日同风起，扶摇直上九万里。",
+            "众里寻他千百度，蓦然回首，那人却在，灯火阑珊处。"
+        ];
+        const dailyPoem = ref(poems[Math.floor(Math.random() * poems.length)]);
+        
+        // 【新增】导航栏跳转功能
+        const goToHome = () => {
+            const action = () => {
+                // 使用 reLaunch 确保即使首页是 Tabbar 页面也能正确跳转
+                uni.reLaunch({
+                    url: '/pages/front/front', // 目标路径
+                    fail: (err) => {
+                        console.error('跳转首页失败:', err);
+                        // 失败后的兜底尝试
+                        uni.navigateTo({ url: '/pages/front/front' });
+                    }
+                });
+            };
+        
+            // 环境检测，确保在 UniApp 环境下运行
+            if (window.uni) {
+                action();
+            } else {
+                document.addEventListener('UniAppJSBridgeReady', action);
+                setTimeout(() => {
+                    if (!window.uni) alert('请在 UniApp 环境中运行');
+                }, 500);
+            }
+        };
+        // --- Navigation Logic (Added) ---
+        
+        const goToModelPage = () => {
+            if (window.uni) {
+                uni.reLaunch({ url: '/pages/model/model' });
+            } else {
+                console.log('跳转至AI问答');
+            }
+        };
+        const goToUserPage = () => {
+            if (window.uni) {
+                uni.reLaunch({ url: '/pages/user/user' });
+            } else {
+                console.log('跳转至AI问答');
+            }
+        };
+        const goToGamePage = () => {
+            if (window.uni) {
+                uni.reLaunch({ url: '/pages/game/game' });
+            } else {
+                console.log('跳转至AI问答');
+            }
+        };
+        const goToFrontPage = () => {
+            if (window.uni) {
+                uni.reLaunch({ url: '/pages/front/front' });
+            } else {
+                console.log('跳转至AI问答');
+            }
+        };
+        const goToStudyPage = () => {
+            if (window.uni) {
+                uni.reLaunch({ url: '/pages/study/study' });
+            } else {
+                console.log('跳转至AI问答');
+            }
+        };
+
+        // ================= 粒子背景逻辑 (Canvas) =================
+        onMounted(() => {
+            initParticles();
+            // 【新增】初始化 Lucide 图标
+            nextTick(() => {
+                if (window.lucide) {
+                    lucide.createIcons();
+                }
+            });
+
+            if (userId.value) loadUserData(userId.value);
+        });
+
+        const initParticles = () => {
+            const canvas = document.getElementById('particle-canvas');
+            const ctx = canvas.getContext('2d');
+            let width, height, particles = [];
+
+            const resize = () => {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+            };
+            window.addEventListener('resize', resize);
+            resize();
+
+            class Particle {
+                constructor() {
+                    this.reset();
+                }
+                reset() {
+                    this.x = Math.random() * width;
+                    this.y = Math.random() * height;
+                    this.vx = (Math.random() - 0.5) * 0.5;
+                    this.vy = (Math.random() * 0.5) + 0.2; // 缓慢下落
+                    this.size = Math.random() * 3 + 1;
+                    this.alpha = Math.random() * 0.5 + 0.1;
+                    this.color = Math.random() > 0.8 ? '#d4af37' : '#c0392b'; // 金色或朱砂色
+                }
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    if (this.y > height) this.y = -10;
+                    if (this.x > width || this.x < 0) this.x = Math.random() * width;
+                }
+                draw() {
+                    ctx.globalAlpha = this.alpha;
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for(let i=0; i<40; i++) particles.push(new Particle());
+
+            const animate = () => {
+                ctx.clearRect(0, 0, width, height);
+                particles.forEach(p => { p.update(); p.draw(); });
+                requestAnimationFrame(animate);
+            };
+            animate();
+        };
+
+        // ================= 通用 API 请求 =================
+        const uniRequest = async (options) => {
+            try {
+                let config = { method: options.method || 'GET', headers: { 'Content-Type': 'application/json' } };
+                if (options.data) {
+                    if (config.method === 'GET') {
+                        const params = new URLSearchParams(options.data).toString();
+                        options.url += '?' + params;
+                    } else {
+                        config.body = JSON.stringify(options.data);
+                    }
+                }
+                const response = await fetch(options.url, config);
+                const resData = await response.json();
+                if (options.success) options.success({ data: resData });
+            } catch (error) {
+                console.error("API Error", error);
+                if (options.fail) options.fail(error);
+            }
+        };
+
+        const showToast = (msg) => {
+            const div = document.createElement('div');
+            div.style.cssText = "position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(30,60,56,0.9); color:#fff; padding:15px 30px; border-radius:50px; z-index:999; font-family:'Noto Serif SC'; border:1px solid #d4af37; box-shadow:0 10px 30px rgba(0,0,0,0.3); animation: floatUp 0.3s forwards;";
+            div.innerText = msg;
+            document.body.appendChild(div);
+            setTimeout(() => document.body.removeChild(div), 2000);
+        };
+
+        // ================= 业务逻辑 =================
+
+        const loadUserData = async (uid) => {
+            uniRequest({
+                url: `${API_BASE}/user_info/${uid}`,
+                success: (res) => {
+                    if (res.data.code === 200) {
+                        userInfo.value = res.data.data;
+                        isLogin.value = true;
+                        localStorage.setItem('user_id', userInfo.value.id);
+                    }
+                }
+            });
+            uniRequest({ url: `${API_BASE}/achievements/${uid}`, success: (res) => { if (res.data.code === 200) achievements.value = res.data.data; } });
+            uniRequest({ url: `${API_BASE}/leaderboard`, success: (res) => { if (res.data.code === 200) leaderboard.value = res.data.data; } });
+        };
+
+        const handleLogin = () => {
+            if(!loginForm.value.username || !loginForm.value.password) return;
+            uniRequest({
+                url: `${API_BASE}/login`, method: 'POST', data: loginForm.value,
+                success: (res) => {
+                    if (res.data.code === 200) {
+                        showToast('欢迎归来，诗友');
+                        showLoginModal.value = false;
+                        userId.value = res.data.data.id;
+                        loadUserData(userId.value);
+                    } else {
+                        showToast(res.data.msg || '登录失败');
+                    }
+                }
+            });
+        };
+
+        const handleCheckInNav = () => {
+            if (!isLogin.value) { showLoginModal.value = true; return; }
+            currentPage.value = 'checkin';
+            fetchCheckInData();
+        };
+
+        const fetchCheckInData = () => {
+            if (!userId.value) return;
+            uniRequest({
+                url: `${API_BASE}/checkin/history`, data: { user_id: userId.value, month: currentMonth.value },
+                success: (res) => {
+                    if (res.data.code === 200) {
+                        checkInHistory.value = res.data.data.dates;
+                        continuousDays.value = res.data.data.streak;
+                    }
+                }
+            });
+        };
+
+        const doCheckIn = () => {
+            if (userInfo.value.is_checked_in) return;
+            uniRequest({
+                url: `${API_BASE}/checkin`, method: 'POST', data: { user_id: userId.value },
+                success: (res) => {
+                    if (res.data.code === 200) {
+                        showToast('盖章成功，灵感 +10');
+                        userInfo.value.is_checked_in = true;
+                        userInfo.value.study_points += 10;
+                        fetchCheckInData();
+                    } else { showToast(res.data.msg); }
+                }
+            });
+        };
+
+        const daysInMonthCount = computed(() => new Date(currentYear.value, currentMonth.value, 0).getDate());
+        const startEmptyDays = computed(() => new Date(currentYear.value, currentMonth.value - 1, 1).getDay());
+        const daysInMonth = computed(() => {
+            const arr = [];
+            const today = new Date().getDate();
+            const isCurrentMonth = new Date().getMonth() + 1 === currentMonth.value;
+            for (let i = 1; i <= daysInMonthCount.value; i++) {
+                arr.push({
+                    dayNum: i,
+                    isToday: isCurrentMonth && i === today,
+                    isChecked: checkInHistory.value.includes(i),
+                    date: `${currentYear.value}-${currentMonth.value}-${i}`
+                });
+            }
+            return arr;
+        });
+
+        const goToPlan = () => {
+            if (!isLogin.value) { showToast('请先登入'); showLoginModal.value=true; return; }
+            currentPage.value = 'plan';
+            fetchPlans();
+        };
+
+        const fetchPlans = () => {
+            uniRequest({ url: `${API_BASE}/plans`, data: { user_id: userId.value }, success: (res) => { if (res.data.code === 200) plans.value = res.data.data; } });
+        };
+
+        const handleAddPlan = () => {
+            if (!newPlanTitle.value.trim()) return;
+            uniRequest({
+                url: `${API_BASE}/plans`, method: 'POST', data: { user_id: userId.value, title: newPlanTitle.value },
+                success: (res) => {
+                    if (res.data.code === 200) {
+                        showToast('已立项');
+                        newPlanTitle.value = '';
+                        fetchPlans();
+                    }
+                }
+            });
+        };
+
+        const handleTogglePlan = (plan) => {
+            plan.is_completed = !plan.is_completed;
+            uniRequest({ url: `${API_BASE}/plans/${plan.id}/toggle`, method: 'POST', success: (res) => { if(res.data.code !== 200) plan.is_completed = !plan.is_completed; } });
+        };
+
+        const handleDeletePlan = (planId, index) => {
+            if(confirm('确认放弃此项修习？')) {
+                uniRequest({ url: `${API_BASE}/plans/${planId}`, method: 'DELETE', success: (res) => { if (res.data.code === 200) plans.value.splice(index, 1); } });
+            }
+        };
+
+        const completedCount = computed(() => plans.value.filter(p => p.is_completed).length);
+        const completionRate = computed(() => plans.value.length === 0 ? 0 : Math.round((completedCount.value / plans.value.length) * 100));
+
+        const formatTimeAsAncient = (dateStr) => {
+            if (!dateStr) return '吉时';
+            const dateObj = new Date(dateStr.replace(/-/g, '/'));
+            const h = dateObj.getHours();
+            const map = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+            const idx = Math.floor((h + 1) % 24 / 2);
+            return map[idx] + '时';
+        };
+
+        return {
+            currentPage, isLogin, showLoginModal, userInfo, loginForm,
+            currentTab, achievements, leaderboard, 
+            continuousDays, currentYear, currentMonth, startEmptyDays, daysInMonth,
+            newPlanTitle, plans, completedCount, completionRate, dailyPoem,
+            handleLogin, handleCheckInNav, doCheckIn, goToPlan, handleAddPlan, handleTogglePlan, handleDeletePlan, formatTimeAsAncient,
+            goToHome,goToModelPage, goToUserPage, goToGamePage, goToFrontPage,goToStudyPage // 导出返回首页方法
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>

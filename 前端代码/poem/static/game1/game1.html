@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>诗词消消乐 - 雅趣</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+	<script type="text/javascript" src="https://js.cdn.aliyun.dcloud.net.cn/dev/uni-app/uni.webview.1.5.2.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* --- 核心变量 --- */
+        :root {
+            --bg-paper: #F7F5F0; /* 更干净温暖的宣纸色 */
+            --ink-black: #2A2A2A;
+            --cinnabar: #B93A3A;
+            --cinnabar-dark: #8B2323;
+            --wood-frame: #5D4037;
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body {
+            background-color: #F7F5F0;
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-black);
+            margin: 0;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+
+        #app {
+            background-color: var(--bg-paper);
+            height: 100vh;
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            /* 极简的纸纹，去除之前的噪点，更显干净 */
+            background-image: radial-gradient(#E5E0D6 1px, transparent 1px);
+            background-size: 30px 30px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                box-shadow: 0 0 50px rgba(0,0,0,0.1); /* 阴影也变淡 */
+                margin: 20px auto;
+                height: calc(100vh - 40px);
+                border-radius: 24px;
+                border: 1px solid rgba(0,0,0,0.05);
+                overflow: hidden;
+            }
+        }
+
+        .font-title { font-family: 'Ma Shan Zheng', cursive; }
+
+        /* --- 特效层 --- */
+        #effectLayer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            overflow: hidden;
+        }
+
+        #petalCanvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 0;
+        }
+
+        /* --- 【重绘】淡雅水墨山水背景 (SVG) --- */
+        .ink-landscape-bg {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 70%; /* 稍微增高，更有包围感 */
+            pointer-events: none;
+            z-index: 0; 
+            background-repeat: no-repeat;
+            background-position: bottom center;
+            background-size: cover;
+            /* 新的SVG：
+               1. 使用 filter="url(#watercolor)" 模拟水墨晕染
+               2. 颜色使用 rgba(..., 0.x) 极淡色调，层层叠加
+               3. 形状更加流线型，模拟远山黛影
+            */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 800' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='watercolor' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015' numOctaves='3' result='noise'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='noise' scale='15' /%3E%3CfeGaussianBlur stdDeviation='2' /%3E%3C/filter%3E%3ClinearGradient id='sky-fade' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23F7F5F0' stop-opacity='0'/%3E%3Cstop offset='100%25' stop-color='%23E6E2D6' stop-opacity='0.5'/%3E%3C/linearGradient%3E%3C/defs%3E%3C!-- 极远山 (淡青灰) --%3E%3Cpath d='M0,500 Q200,450 400,520 T800,480 T1200,550 V800 H0 Z' fill='%2394a3b8' opacity='0.15' filter='url(%23watercolor)'/%3E%3C!-- 远山 (暖灰) --%3E%3Cpath d='M-100,800 Q150,550 450,650 T1100,580 V800 H-100 Z' fill='%23a8a29e' opacity='0.2' filter='url(%23watercolor)'/%3E%3C!-- 中景 (淡墨) --%3E%3Cpath d='M0,800 C200,650 500,750 600,680 C800,600 950,720 1000,700 V800 H0 Z' fill='%2378716c' opacity='0.15' filter='url(%23watercolor)'/%3E%3C!-- 近景云雾遮罩 (让底部自然过渡) --%3E%3Crect x='0' y='600' width='1000' height='200' fill='url(%23sky-fade)'/%3E%3C/svg%3E");
+        }
+
+        /* --- 游戏棋盘样式 --- */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+            padding: 20px;
+            perspective: 1000px;
+        }
+
+        .tile {
+            aspect-ratio: 1;
+            background: rgba(255, 255, 255, 0.9); /* 稍微增加一点透明度，透出一点背景 */
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.05), inset 0 0 15px rgba(247, 243, 232, 0.3);
+            border: 1px solid rgba(0,0,0,0.03);
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+            position: relative;
+            overflow: visible;
+            color: #44403c; /* 字色稍微柔和一点 */
+        }
+
+        .tile.selected {
+            background: #44403c; /* 深暖灰 */
+            color: #F7F3E8;
+            transform: scale(1.05) translateY(-2px);
+            box-shadow: 0 8px 15px rgba(0,0,0,0.15);
+            border-color: #44403c;
+        }
+
+        .tile.matched {
+            animation: ink-vanish 0.6s forwards;
+            pointer-events: none;
+        }
+
+        .tile.shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+            background: #fee2e2;
+            color: #B93A3A;
+            border-color: #B93A3A;
+        }
+
+        /* 提示高亮特效 */
+        @keyframes hint-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); transform: scale(1); border-color: #EAB308; }
+            50% { box-shadow: 0 0 20px 10px rgba(250, 204, 21, 0); transform: scale(1.1); border-color: #FDE047; background-color: #FEFCE8; }
+            100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); transform: scale(1); border-color: #EAB308; }
+        }
+        
+        .tile.hint-active {
+            animation: hint-pulse 1.2s ease-in-out infinite;
+            z-index: 20;
+            color: #854D0E;
+        }
+
+        /* 流萤粒子 */
+        .firefly-particle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: radial-gradient(circle, #FEF08A 20%, rgba(250, 204, 21, 0.8) 50%, transparent 100%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            filter: drop-shadow(0 0 6px #EAB308);
+            transform: translate(-50%, -50%);
+        }
+        .firefly-particle::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 20px; height: 2px;
+            background: linear-gradient(90deg, rgba(250, 204, 21, 0.6), transparent);
+            transform: translate(-100%, -50%);
+            border-radius: 99px;
+        }
+
+        @keyframes ink-vanish {
+            0% { transform: scale(1); opacity: 1; filter: blur(0); }
+            50% { transform: scale(1.2); opacity: 0.5; filter: blur(4px); color: transparent; }
+            100% { transform: scale(0); opacity: 0; visibility: hidden; }
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* 古风填字格样式 */
+        .ancient-target-box {
+            position: relative;
+            padding: 20px 0;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .ancient-decoration-line {
+            width: 80%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(168, 162, 158, 0.3), transparent); /* 更淡的线条 */
+            margin: 10px 0;
+            position: relative;
+        }
+        .ancient-decoration-line::before {
+            content: '❖';
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(168, 162, 158, 0.5);
+            font-size: 12px;
+            background: var(--bg-paper);
+            padding: 0 10px;
+        }
+
+        .ink-grid-cell {
+            width: 44px;
+            height: 44px;
+            border: 2px solid rgba(68, 64, 60, 0.6); /* 边框颜色变暖灰 */
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 4px;
+            background: rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .ink-grid-text {
+            font-family: 'Ma Shan Zheng', cursive;
+            font-size: 28px;
+            color: #292524;
+            z-index: 10;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1); 
+        }
+
+        .ink-grid-placeholder::after {
+            content: '';
+            position: absolute;
+            width: 60%;
+            height: 60%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='1' stroke-opacity='0.3'%3E%3Cpath d='M3 15C3 15 5 13 8 13C11 13 13 15 13 15M11 10C11 10 13 8 16 8C19 8 21 10 21 10'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: center;
+            opacity: 0.5;
+        }
+
+        .char-enter-active { animation: ink-splash-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes ink-splash-in {
+            0% { transform: scale(2); opacity: 0; filter: blur(4px); }
+            100% { transform: scale(1); opacity: 1; filter: blur(0); }
+        }
+
+        /* 顶部卷轴进度条 */
+        .scroll-progress-bg {
+            background: rgba(0,0,0,0.05);
+            border-radius: 999px;
+            height: 4px;
+            width: 100%;
+            overflow: hidden;
+            position: relative;
+        }
+        .scroll-progress-bar {
+            background: #57534e; /* 暖灰墨色 */
+            height: 100%;
+            border-radius: 999px;
+            width: 0%;
+            transition: width 0.5s ease-out;
+        }
+
+        /* 镀金文字 - 稍微调淡一点，符合整体淡雅风格 */
+        .text-gilded {
+            background: linear-gradient(135deg, #d4af37 0%, #bfa15f 50%, #998348 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: #d4af37;
+        }
+
+        /* --- 特效动画 --- */
+        .particle { position: absolute; border-radius: 50%; pointer-events: none; opacity: 0; }
+        
+        .praise-text {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
+            font-family: 'Ma Shan Zheng', cursive; font-size: 3rem; color: #2A2A2A; opacity: 0; z-index: 60;
+            text-shadow: 0 2px 10px rgba(255,255,255,0.8); pointer-events: none;
+        }
+
+        .stamp-seal {
+            position: absolute; width: 60px; height: 60px; border: 3px solid #B93A3A; color: #B93A3A;
+            font-family: 'Ma Shan Zheng', cursive; display: flex; align-items: center; justify-content: center;
+            font-size: 24px; border-radius: 8px; transform: rotate(-15deg) scale(2); opacity: 0; z-index: 61;
+            background: rgba(255,255,255,0.1); mix-blend-mode: multiply; pointer-events: none;
+        }
+
+        @keyframes particle-explode {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        @keyframes praise-float {
+            0% { opacity: 0; transform: translate(-50%, -40%) scale(0.8); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            80% { opacity: 1; transform: translate(-50%, -60%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -80%) scale(0.9); }
+        }
+
+        @keyframes stamp-slam {
+            0% { opacity: 0; transform: rotate(-15deg) scale(3); }
+            50% { opacity: 1; transform: rotate(-15deg) scale(1); }
+            70% { transform: rotate(-15deg) scale(1.1); }
+            100% { opacity: 0; transform: rotate(-15deg) scale(1) translateY(-20px); }
+        }
+
+        .pop-enter-active { animation: pop-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop-in {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.5s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+        /* 弹窗通用样式 */
+        .modal-mask { background: rgba(42, 42, 42, 0.6); backdrop-filter: blur(4px); }
+        .paper-modal {
+            background: #F7F3E8;
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23b93a3a' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            border: 1px solid rgba(0,0,0,0.1);
+        }
+
+        /* 选关弹窗：古风印谱风格 */
+        .ancient-book-modal {
+            background-color: #F7F3E8;
+            background-image: linear-gradient(90deg, transparent 0%, transparent 95%, rgba(0,0,0,0.02) 95%), 
+                              linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px);
+            background-size: 20px 100%, 100% 20px;
+            border: 4px solid var(--wood-frame);
+            border-radius: 8px;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.5), inset 0 0 30px rgba(93, 64, 55, 0.2);
+            position: relative;
+        }
+        .ancient-book-modal::before {
+            content: '';
+            position: absolute;
+            left: 12px; top: 0; bottom: 0; width: 2px;
+            background: rgba(93, 64, 55, 0.3);
+            border-left: 2px dashed rgba(93, 64, 55, 0.6);
+        }
+
+        .seal-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            max-height: 50vh;
+            overflow-y: auto;
+            padding: 10px 10px 10px 24px;
+        }
+
+        .level-seal {
+            aspect-ratio: 1;
+            border: 2px solid var(--cinnabar);
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            background: rgba(255,255,255,0.5);
+            position: relative;
+        }
+        
+        .level-seal span {
+            color: var(--cinnabar);
+            font-family: 'Ma Shan Zheng', cursive;
+            font-size: 1.2rem;
+            z-index: 2;
+        }
+
+        .level-seal.current, .level-seal:active {
+            background: var(--cinnabar);
+            box-shadow: 0 4px 12px rgba(185, 58, 58, 0.4);
+            border-color: var(--cinnabar-dark);
+            transform: scale(0.95);
+        }
+        .level-seal.current span, .level-seal:active span {
+            color: #F7F3E8;
+        }
+
+        .level-seal.stamping {
+            animation: seal-press-anim 0.4s ease-out forwards;
+        }
+        
+        @keyframes seal-press-anim {
+            0% { transform: scale(1); }
+            50% { transform: scale(0.85); }
+            70% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .ink-dot {
+            position: absolute;
+            width: 4px; height: 4px;
+            background: var(--cinnabar);
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+        }
+        @keyframes ink-spray {
+            0% { transform: translate(0, 0) scale(1); opacity: 0.8; }
+            100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+        }
+
+        /* --- 关卡转场特效 --- */
+        .level-transition-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            background-color: #F7F3E8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .level-transition-overlay::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(circle at center, rgba(0,0,0,0.03) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        @keyframes ink-reveal {
+            0% { opacity: 0; transform: scale(2); filter: blur(10px); color: #888; }
+            60% { opacity: 1; transform: scale(0.9); filter: blur(0); color: #1a1a1a; }
+            100% { transform: scale(1); }
+        }
+        .animate-ink-reveal {
+            animation: ink-reveal 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+        .animate-fade-in-up {
+            animation: fadeInUp 0.8s ease-out 0.3s backwards;
+        }
+        .animate-slide-down {
+            animation: slideDown 0.8s ease-out backwards;
+        }
+        
+        @keyframes stamp-appear {
+            0% { opacity: 0; transform: scale(3) rotate(-10deg); }
+            60% { opacity: 1; transform: scale(0.9) rotate(-10deg); }
+            100% { transform: scale(1) rotate(-10deg); opacity: 1; }
+        }
+        .animate-stamp-appear {
+            animation: stamp-appear 0.5s cubic-bezier(0.5, 0, 0.5, 1) 0.8s backwards;
+        }
+
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <canvas id="petalCanvas"></canvas>
+    <!-- 使用新的淡雅水墨山水背景 -->
+    <div class="ink-landscape-bg"></div>
+    <div id="effectLayer"></div>
+
+    <!-- 关卡转场遮罩 -->
+    <transition name="fade">
+        <div v-if="isTransitioning" class="level-transition-overlay">
+            <!-- 装饰背景 -->
+            <div class="absolute inset-0 opacity-10 pointer-events-none">
+                <svg width="100%" height="100%">
+                    <filter id="noiseFilter">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>
+                    </filter>
+                    <rect width="100%" height="100%" filter="url(#noiseFilter)" opacity="0.5"/>
+                </svg>
+            </div>
+            
+            <div class="text-sm font-serif tracking-[0.5em] text-stone-500 mb-6 animate-slide-down">
+                第{{ numToChinese(currentLevelIndex + 1) }}关
+            </div>
+            
+            <h1 class="text-6xl font-title text-stone-900 mb-4 animate-ink-reveal drop-shadow-sm text-center px-4">
+                {{ currentPoemTitle }}
+            </h1>
+            
+            <div class="text-xl font-serif text-stone-600 mt-2 animate-fade-in-up">
+                {{ currentPoemAuthor }}
+            </div>
+            
+            <div class="mt-12 animate-stamp-appear transform -rotate-6">
+                <div class="border-[3px] border-red-800/80 text-red-800 px-6 py-2 font-title text-2xl rounded-sm tracking-widest bg-red-50/50 backdrop-blur-sm" style="mix-blend-mode: multiply;">
+                    展卷
+                </div>
+            </div>
+        </div>
+    </transition>
+
+    <header class="relative z-20 px-5 pt-6 pb-2 flex items-center justify-between" >
+        <button @click="goBack" class="w-10 h-10 rounded-full hover:bg-stone-200/50 flex items-center justify-center transition-transform active:scale-95">
+            <i data-lucide="chevron-left" class="w-6 h-6 text-stone-700"></i>
+        </button>
+        
+        <div class="flex flex-col items-center">
+            <h1 class="text-2xl font-title text-stone-900 tracking-wider">诗词消消乐</h1>
+            <span class="text-[10px] text-stone-500 font-serif tracking-[0.2em] mt-1 border-t border-stone-300 pt-1">
+                第{{ numToChinese(currentLevelIndex + 1) }}关 · {{ currentPoemTitle }}
+            </span>
+        </div>
+
+        <div class="flex space-x-2">
+            <button @click="openLevelModal" class="w-10 h-10 flex items-center justify-center relative group active:scale-90 transition-transform">
+                <i data-lucide="layout-grid" class="w-5 h-5 text-stone-500 hover:text-stone-800 transition-colors"></i>
+            </button>
+            <button id="hint-btn" @click="showHint" class="w-10 h-10 flex items-center justify-center relative group active:scale-90 transition-transform">
+                <i data-lucide="lightbulb" class="w-5 h-5 text-stone-500 hover:text-yellow-600 transition-colors" :class="{'text-yellow-500 fill-current': hints > 0}"></i>
+                <span class="absolute -top-1 -right-1 w-2 h-2 bg-red-800 rounded-full border border-[#F7F3E8] flex items-center justify-center text-[10px] text-white" v-if="hints > 0"></span>
+            </button>
+        </div>
+    </header>
+
+    <div class="px-10 mt-2 relative z-20 opacity-60">
+        <div class="scroll-progress-bg">
+            <div class="scroll-progress-bar" :style="{ width: progressPercentage + '%' }"></div>
+        </div>
+    </div>
+
+    <main class="flex-1 flex flex-col justify-center relative z-10 px-4 pb-32">
+        <div class="ancient-target-box">
+            <div class="mb-4">
+                <span class="font-serif font-bold text-stone-800 text-sm tracking-[0.3em]">寻章摘句</span>
+            </div>
+            
+            <transition name="fade" mode="out-in">
+                <div :key="currentLineTarget" class="flex items-center justify-center flex-wrap">
+                    <div v-for="(char, idx) in currentLinePlaceholder" :key="idx" 
+                         class="ink-grid-cell"
+                         :class="{ 'ink-grid-placeholder': !selectedChars[idx] }">
+                        <transition name="char-enter">
+                            <span v-if="selectedChars[idx]" class="ink-grid-text">{{ selectedChars[idx].char }}</span>
+                        </transition>
+                    </div>
+                </div>
+            </transition>
+
+            <div class="ancient-decoration-line"></div>
+        </div>
+
+        <div class="grid-container" :style="{ gridTemplateColumns: `repeat(${gridCols}, 1fr)` }">
+            <div v-for="(tile, index) in gridTiles" 
+                 :key="tile.id"
+                 class="tile font-serif"
+                 id="tile-ref"
+                 :data-id="tile.id"
+                 :class="{ 
+                    'selected': isSelected(tile), 
+                    'matched': tile.matched,
+                    'shake': tile.shake,
+                    'hint-active': tile.isHint
+                 }"
+                 @click="handleTileClick(tile)">
+                {{ tile.char }}
+            </div>
+        </div>
+    </main>
+
+    <footer class="absolute bottom-0 w-full pb-[calc(20px+var(--safe-bottom))] pt-4 px-8 z-30 flex justify-between items-center bg-gradient-to-t from-[#F7F3E8] to-transparent">
+        <div class="flex flex-col">
+            <span class="text-[10px] text-stone-500 font-serif tracking-widest mb-1">当前得分</span>
+            <span class="text-3xl font-title text-gilded leading-none">{{ score }}</span>
+        </div>
+        
+        <div class="flex space-x-4">
+            <button @click="openResetModal" class="flex flex-col items-center space-y-1 text-stone-500 hover:text-stone-800 transition-colors group">
+                <div class="w-10 h-10 rounded-full border border-stone-300 bg-transparent flex items-center justify-center group-hover:border-stone-500 group-hover:bg-stone-100 transition-all shadow-sm">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4 stroke-[1.5] transition-transform duration-500" :class="{'rotate-[360deg]': isResetting}"></i>
+                </div>
+                <span class="text-[10px] font-serif">重置</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- 重置弹窗 -->
+    <transition name="pop">
+        <div v-if="showResetModal" class="fixed inset-0 z-50 flex items-center justify-center px-6 modal-mask">
+            <div class="paper-modal w-full max-w-sm p-6 text-center relative overflow-hidden">
+                <h3 class="font-title text-xl text-stone-900 mb-4">重置确认</h3>
+                <p class="text-sm text-stone-600 font-serif mb-6 leading-relaxed">
+                    少侠，重置将丢失当前关卡进度。<br>确定要重新来过吗？
+                </p>
+                <div class="flex space-x-3">
+                    <button @click="showResetModal = false" class="flex-1 py-2 border border-stone-300 rounded-lg text-stone-600 font-bold text-sm hover:bg-stone-50 transition-colors font-serif">取消</button>
+                    <button @click="confirmReset" class="flex-1 py-2 bg-stone-800 text-[#F7F3E8] rounded-lg font-bold text-sm shadow-md hover:bg-stone-900 transition-colors font-serif">确定</button>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+    <!-- 选关弹窗：墨香雅集·印谱 -->
+    <transition name="pop">
+        <div v-if="showLevelModal" class="fixed inset-0 z-50 flex items-center justify-center px-6 modal-mask">
+            <div class="ancient-book-modal w-full max-w-sm p-5 text-center relative overflow-hidden">
+                <div class="flex justify-between items-center mb-4 border-b border-stone-300/50 pb-2 pl-4">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-1 h-4 bg-stone-800 rounded-full"></span>
+                        <h3 class="font-title text-xl text-stone-900">墨香雅集</h3>
+                    </div>
+                    <button @click="showLevelModal = false" class="text-stone-400 hover:text-stone-700 transition-colors">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                
+                <div class="seal-grid custom-scrollbar" id="sealGrid">
+                    <div v-for="(poem, index) in allPoems" :key="index"
+                         class="level-seal"
+                         :class="{
+                             'current': currentLevelIndex === index, 
+                             'stamping': selectingIndex === index
+                         }"
+                         @click="selectLevel(index, $event)">
+                        <span>{{ index + 1 }}</span>
+                    </div>
+                </div>
+                
+                <div class="mt-4 pt-2 border-t border-stone-300/50">
+                    <p class="text-[10px] text-stone-500 font-serif">共 {{ allPoems.length }} 阕 · 择一而试</p>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+    <!-- Toast -->
+    <transition name="fade">
+        <div v-if="showToast" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-[80] pointer-events-none">
+            <div class="bg-stone-900/90 backdrop-blur-md text-[#F7F3E8] px-6 py-3 rounded-full shadow-xl flex items-center space-x-2 border border-stone-700/50">
+                <i data-lucide="feather" class="w-4 h-4 text-stone-300"></i>
+                <span class="text-xs font-bold tracking-wide font-serif">{{ toastMessage }}</span>
+            </div>
+        </div>
+    </transition>
+
+    <!-- 通关弹窗 -->
+    <transition name="pop">
+        <div v-if="levelComplete" class="fixed inset-0 z-50 flex items-center justify-center px-6 modal-mask">
+            <div class="paper-modal w-full max-w-sm p-6 text-center relative overflow-hidden">
+                <div class="absolute top-4 right-4 opacity-20 transform rotate-12 pointer-events-none">
+                    <div class="border-4 border-red-800 p-2 rounded w-24 h-24 flex items-center justify-center">
+                        <span class="font-title text-red-800 text-4xl font-bold">上上<br>大吉</span>
+                    </div>
+                </div>
+
+                <div class="mb-4 flex justify-center">
+                    <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center border-2 border-red-100">
+                        <i data-lucide="flower-2" class="w-8 h-8 text-red-800 animate-spin-slow"></i>
+                    </div>
+                </div>
+                
+                <h2 class="text-3xl font-title text-stone-900 mb-2">闯关成功</h2>
+                <div class="w-12 h-1 bg-stone-800/20 mx-auto mb-5 rounded-full"></div>
+                
+                <div class="bg-white/60 p-5 rounded-xl mb-6 border border-stone-200/50 shadow-inner">
+                    <h3 class="font-title text-xl text-stone-900 mb-2">{{ currentPoemTitle }}</h3>
+                    <p class="text-xs text-stone-500 mb-4 font-serif tracking-widest border-b border-stone-200 pb-2 inline-block px-4">{{ currentPoemAuthor }}</p>
+                    <div class="space-y-2">
+                        <p v-for="line in currentPoemLines" :key="line" class="text-stone-700 font-serif text-base tracking-wide">{{ line }}</p>
+                    </div>
+                </div>
+
+                <div class="flex space-x-4">
+                    <button @click="goBack" class="flex-1 py-3 border border-stone-400 rounded-lg text-stone-600 font-bold text-sm hover:bg-stone-50 transition-colors font-serif">返回雅趣</button>
+                    <button @click="nextLevel" class="flex-1 py-3 bg-stone-800 text-[#F7F3E8] rounded-lg font-bold text-sm shadow-lg hover:bg-stone-900 transition-colors flex items-center justify-center font-serif tracking-wider">
+                        下一关 <i data-lucide="arrow-right" class="w-4 h-4 ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
+
+    // 扩充后的20首诗词库
+    const POEMS_DB = [
+        { title: "静夜思", author: "李白 [唐]", lines: ["床前明月光", "疑是地上霜", "举头望明月", "低头思故乡"] },
+        { title: "春晓", author: "孟浩然 [唐]", lines: ["春眠不觉晓", "处处闻啼鸟", "夜来风雨声", "花落知多少"] },
+        { title: "登鹳雀楼", author: "王之涣 [唐]", lines: ["白日依山尽", "黄河入海流", "欲穷千里目", "更上一层楼"] },
+        { title: "江雪", author: "柳宗元 [唐]", lines: ["千山鸟飞绝", "万径人踪灭", "孤舟蓑笠翁", "独钓寒江雪"] },
+        { title: "相思", author: "王维 [唐]", lines: ["红豆生南国", "春来发几枝", "愿君多采撷", "此物最相思"] },
+        { title: "鹿柴", author: "王维 [唐]", lines: ["空山不见人", "但闻人语响", "返景入深林", "复照青苔上"] },
+        { title: "游子吟", author: "孟郊 [唐]", lines: ["慈母手中线", "游子身上衣", "临行密密缝", "意恐迟迟归", "谁言寸草心", "报得三春晖"] },
+        { title: "悯农", author: "李绅 [唐]", lines: ["锄禾日当午", "汗滴禾下土", "谁知盘中餐", "粒粒皆辛苦"] },
+        { title: "咏鹅", author: "骆宾王 [唐]", lines: ["鹅鹅鹅", "曲项向天歌", "白毛浮绿水", "红掌拨清波"] },
+        { title: "寻隐者不遇", author: "贾岛 [唐]", lines: ["松下问童子", "言师采药去", "只在此山中", "云深不知处"] },
+        { title: "绝句", author: "杜甫 [唐]", lines: ["两个黄鹂鸣翠柳", "一行白鹭上青天", "窗含西岭千秋雪", "门泊东吴万里船"] },
+        { title: "清明", author: "杜牧 [唐]", lines: ["清明时节雨纷纷", "路上行人欲断魂", "借问酒家何处有", "牧童遥指杏花村"] },
+        { title: "早发白帝城", author: "李白 [唐]", lines: ["朝辞白帝彩云间", "千里江陵一日还", "两岸猿声啼不住", "轻舟已过万重山"] },
+        { title: "望庐山瀑布", author: "李白 [唐]", lines: ["日照香炉生紫烟", "遥看瀑布挂前川", "飞流直下三千尺", "疑是银河落九天"] },
+        { title: "送元二使安西", author: "王维 [唐]", lines: ["渭城朝雨浥轻尘", "客舍青青柳色新", "劝君更尽一杯酒", "西出阳关无故人"] },
+        { title: "九月九日忆山东兄弟", author: "王维 [唐]", lines: ["独在异乡为异客", "每逢佳节倍思亲", "遥知兄弟登高处", "遍插茱萸少一人"] },
+        { title: "赋得古原草送别", author: "白居易 [唐]", lines: ["离离原上草", "一岁一枯荣", "野火烧不尽", "春风吹又生"] },
+        { title: "泊船瓜洲", author: "王安石 [宋]", lines: ["京口瓜洲一水间", "钟山只隔数重山", "春风又绿江南岸", "明月何时照我还"] },
+        { title: "山行", author: "杜牧 [唐]", lines: ["远上寒山石径斜", "白云生处有人家", "停车坐爱枫林晚", "霜叶红于二月花"] },
+        { title: "枫桥夜泊", author: "张继 [唐]", lines: ["月落乌啼霜满天", "江枫渔火对愁眠", "姑苏城外寒山寺", "夜半钟声到客船"] }
+    ];
+
+    const numToChinese = (num) => {
+        const chnNumChar = ["零","一","二","三","四","五","六","七","八","九","十"];
+        if (num <= 10) return chnNumChar[num];
+        if (num < 20) return "十" + chnNumChar[num - 10];
+        return num; 
+    };
+
+    createApp({
+        setup() {
+            const currentLevelIndex = ref(0);
+            const score = ref(0);
+            const hints = ref(3);
+            const gridTiles = ref([]);
+            const selectedTiles = ref([]);
+            const matchedCount = ref(0); 
+            const levelComplete = ref(false);
+            const isTransitioning = ref(false);
+            
+            const isResetting = ref(false);
+            const showToast = ref(false);
+            const toastMessage = ref('');
+            const showResetModal = ref(false);
+            const showLevelModal = ref(false);
+            const selectingIndex = ref(-1); 
+            
+            const allPoems = POEMS_DB; 
+
+            const currentPoem = computed(() => POEMS_DB[currentLevelIndex.value] || POEMS_DB[0]);
+            const currentPoemTitle = computed(() => currentPoem.value.title);
+            const currentPoemAuthor = computed(() => currentPoem.value.author);
+            const currentPoemLines = computed(() => currentPoem.value.lines);
+            
+            const lineLength = computed(() => {
+                if (currentPoem.value && currentPoem.value.lines && currentPoem.value.lines.length > 0) {
+                    return currentPoem.value.lines[0].length;
+                }
+                return 5; 
+            });
+
+            const currentLinePlaceholder = computed(() => {
+                return new Array(lineLength.value).fill('');
+            });
+            
+            const currentLineTarget = computed(() => "当前目标");
+            const gridCols = ref(5); 
+
+            const totalChars = computed(() => gridTiles.value.length);
+            const progressPercentage = computed(() => {
+                if (totalChars.value === 0) return 0;
+                return (matchedCount.value / totalChars.value) * 100;
+            });
+
+            const selectedChars = computed(() => selectedTiles.value);
+
+            const initLevel = () => {
+                levelComplete.value = false;
+                selectedTiles.value = [];
+                matchedCount.value = 0;
+                const poem = currentPoem.value;
+                let chars = [];
+                poem.lines.forEach((line, lineIdx) => {
+                    line.split('').forEach((char, charIdx) => {
+                        chars.push({
+                            id: `${lineIdx}-${charIdx}`,
+                            char: char,
+                            lineIndex: lineIdx,
+                            matched: false,
+                            shake: false,
+                            isHint: false 
+                        });
+                    });
+                });
+                chars = chars.sort(() => Math.random() - 0.5);
+                gridTiles.value = chars;
+                gridCols.value = 5; 
+            };
+
+            const isSelected = (tile) => {
+                return selectedTiles.value.some(t => t.id === tile.id);
+            };
+
+            const handleTileClick = (tile) => {
+                if (tile.matched) return; 
+                
+                const idx = selectedTiles.value.findIndex(t => t.id === tile.id);
+                if (idx !== -1) {
+                    selectedTiles.value = selectedTiles.value.slice(0, idx);
+                    return;
+                }
+
+                if (selectedTiles.value.length >= lineLength.value) return;
+
+                selectedTiles.value.push(tile);
+                
+                if (selectedTiles.value.length === lineLength.value) {
+                    checkMatch();
+                }
+            };
+
+            const checkMatch = () => {
+                const currentText = selectedTiles.value.map(t => t.char).join('');
+                const poem = currentPoem.value;
+                let isFullMatch = false;
+                
+                for (let line of poem.lines) {
+                    if (line === currentText) {
+                        isFullMatch = true;
+                        break;
+                    }
+                }
+
+                if (isFullMatch) {
+                    performMatch(currentText);
+                } else {
+                    triggerError();
+                }
+            };
+
+            const performMatch = (matchedText) => {
+                showMatchEffect(matchedText);
+
+                selectedTiles.value.forEach(tile => {
+                    const gridTile = gridTiles.value.find(t => t.id === tile.id);
+                    if (gridTile) gridTile.matched = true;
+                });
+                score.value += selectedTiles.value.length * 10;
+                matchedCount.value += selectedTiles.value.length;
+                selectedTiles.value = []; 
+
+                if (gridTiles.value.every(t => t.matched)) {
+                    setTimeout(() => { levelComplete.value = true; }, 1200);
+                }
+            };
+
+            const showMatchEffect = (text) => {
+                const container = document.getElementById('effectLayer');
+                if (!container) return;
+
+                selectedTiles.value.forEach(tile => {
+                    const x = window.innerWidth / 2 + (Math.random() - 0.5) * 200;
+                    const y = window.innerHeight / 2 + (Math.random() - 0.5) * 200;
+                    createParticles(x, y, container);
+                });
+
+                const praise = document.createElement('div');
+                praise.className = 'praise-text flex flex-col items-center';
+                
+                const praises = ["妙哉", "绝句", "甚好", "精妙"];
+                const word = praises[Math.floor(Math.random() * praises.length)];
+                
+                praise.innerHTML = `
+                    <div style="font-size: 1.5rem; margin-bottom: 0.5rem; color: #B93A3A;">${word}</div>
+                    <div style="font-family: 'Noto Serif SC'; font-size: 1.2rem; white-space: nowrap;">${text}</div>
+                `;
+                praise.style.animation = 'praise-float 2.5s ease-out forwards';
+                container.appendChild(praise);
+
+                setTimeout(() => {
+                    const stamp = document.createElement('div');
+                    stamp.className = 'stamp-seal';
+                    stamp.innerText = '上吉'; 
+                    stamp.style.top = '35%';
+                    stamp.style.left = '60%';
+                    stamp.style.animation = 'stamp-slam 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards';
+                    container.appendChild(stamp);
+                    setTimeout(() => stamp.remove(), 2500);
+                }, 400); 
+
+                setTimeout(() => praise.remove(), 2500);
+            };
+
+            const createParticles = (x, y, container) => {
+                for (let i = 0; i < 12; i++) {
+                    const p = document.createElement('div');
+                    p.className = 'particle';
+                    const size = Math.random() * 6 + 4;
+                    p.style.width = `${size}px`;
+                    p.style.height = `${size}px`;
+                    p.style.background = Math.random() > 0.7 ? '#B8860B' : '#2A2A2A'; 
+                    p.style.left = `${x}px`;
+                    p.style.top = `${y}px`;
+                    
+                    const angle = Math.random() * Math.PI * 2;
+                    const velocity = Math.random() * 100 + 50;
+                    const tx = Math.cos(angle) * velocity;
+                    const ty = Math.sin(angle) * velocity;
+                    
+                    p.style.setProperty('--tx', `${tx}px`);
+                    p.style.setProperty('--ty', `${ty}px`);
+                    p.style.animation = `particle-explode 0.8s ease-out forwards`;
+                    
+                    container.appendChild(p);
+                    setTimeout(() => p.remove(), 800);
+                }
+            };
+
+            const triggerError = () => {
+                selectedTiles.value.forEach(tile => {
+                    const gridTile = gridTiles.value.find(t => t.id === tile.id);
+                    if (gridTile) {
+                        gridTile.shake = true;
+                        setTimeout(() => gridTile.shake = false, 500);
+                    }
+                });
+                setTimeout(() => { selectedTiles.value = []; }, 400);
+            };
+
+            const playTransition = (callback) => {
+                isTransitioning.value = true;
+                setTimeout(() => {
+                    callback();
+                    setTimeout(() => {
+                        isTransitioning.value = false;
+                    }, 1500);
+                }, 500);
+            };
+
+            const nextLevel = () => {
+                if (currentLevelIndex.value < POEMS_DB.length - 1) {
+                    playTransition(() => {
+                        currentLevelIndex.value++;
+                        initLevel();
+                    });
+                } else {
+                    showToastMsg("恭喜通关所有诗词！");
+                    currentLevelIndex.value = 0; 
+                    initLevel();
+                }
+            };
+
+            const openResetModal = () => {
+                showResetModal.value = true;
+            };
+
+            const confirmReset = () => {
+                showResetModal.value = false; 
+                isResetting.value = true; 
+                if (navigator.vibrate) navigator.vibrate(50);
+                initLevel();
+                showToastMsg("关卡已重置");
+                setTimeout(() => { isResetting.value = false; }, 500);
+            };
+
+            const showHint = () => {
+                if (hints.value <= 0) {
+                    showToastMsg("锦囊已空，少侠请自强");
+                    const btn = document.getElementById('hint-btn');
+                    if(btn) {
+                        btn.classList.add('shake');
+                        setTimeout(() => btn.classList.remove('shake'), 500);
+                    }
+                    return;
+                }
+                
+                let targetChar = '';
+                const currentText = selectedTiles.value.map(t => t.char).join('');
+                let potentialLine = null;
+                if (currentText.length > 0) {
+                    potentialLine = currentPoem.value.lines.find(l => l.startsWith(currentText) && l !== currentText);
+                }
+                
+                if (potentialLine) {
+                    targetChar = potentialLine[currentText.length];
+                } else {
+                    for (let line of currentPoem.value.lines) {
+                        const lineIdx = currentPoem.value.lines.indexOf(line);
+                        const tilesOfLine = gridTiles.value.filter(t => t.lineIndex === lineIdx);
+                        const allMatched = tilesOfLine.every(t => t.matched);
+                        if (!allMatched) {
+                            const sortedTiles = tilesOfLine.sort((a,b) => {
+                                const idxA = parseInt(a.id.split('-')[1]);
+                                const idxB = parseInt(b.id.split('-')[1]);
+                                return idxA - idxB;
+                            });
+                            const firstUnmatched = sortedTiles.find(t => !t.matched);
+                            if (firstUnmatched) {
+                                targetChar = firstUnmatched.char;
+                                animateFirefly(firstUnmatched);
+                                hints.value--;
+                                return;
+                            }
+                        }
+                    }
+                }
+                
+                if (targetChar) {
+                    const targetTile = gridTiles.value.find(t => t.char === targetChar && !t.matched && !isSelected(t));
+                    if (targetTile) {
+                        hints.value--;
+                        animateFirefly(targetTile);
+                    } else {
+                        showToastMsg("暂无提示");
+                    }
+                } else {
+                    if (selectedTiles.value.length > 0) {
+                        showToastMsg("当前输入似乎有误，请撤销");
+                    } else {
+                        showToastMsg("已全部通关");
+                    }
+                }
+            };
+            
+            const animateFirefly = (targetTile) => {
+                const btn = document.getElementById('hint-btn');
+                const tileEl = document.querySelector(`.tile[data-id="${targetTile.id}"]`);
+                if(btn && tileEl) {
+                    const startRect = btn.getBoundingClientRect();
+                    const endRect = tileEl.getBoundingClientRect();
+                    const firefly = document.createElement('div');
+                    firefly.className = 'firefly-particle';
+                    document.body.appendChild(firefly);
+                    
+                    const startX = startRect.left + startRect.width/2;
+                    const startY = startRect.top + startRect.height/2;
+                    const endX = endRect.left + endRect.width/2;
+                    const endY = endRect.top + endRect.height/2;
+                    
+                    firefly.style.left = `${startX}px`;
+                    firefly.style.top = `${startY}px`;
+                    firefly.style.opacity = '1';
+                    
+                    const animation = firefly.animate([
+                        { transform: `translate(-50%, -50%)`, left: `${startX}px`, top: `${startY}px` },
+                        { transform: `translate(-50%, -50%)`, left: `${endX}px`, top: `${endY}px` }
+                    ], {
+                        duration: 800,
+                        easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
+                    });
+                    
+                    animation.onfinish = () => {
+                        firefly.remove();
+                        const gridTile = gridTiles.value.find(t => t.id === targetTile.id);
+                        if(gridTile) {
+                            gridTile.isHint = true;
+                            setTimeout(() => gridTile.isHint = false, 2000);
+                        }
+                    };
+                }
+            };
+
+            const showToastMsg = (msg) => {
+                toastMessage.value = msg;
+                showToast.value = true;
+                setTimeout(() => { showToast.value = false; }, 1500);
+            };
+
+            const openLevelModal = () => {
+                showLevelModal.value = true;
+            };
+            
+            const selectLevel = (index, event) => {
+                selectingIndex.value = index;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const container = document.getElementById('sealGrid'); 
+                const x = rect.left + rect.width / 2;
+                const y = rect.top + rect.height / 2;
+                createInkParticles(x, y);
+
+                setTimeout(() => {
+                    showLevelModal.value = false;
+                    selectingIndex.value = -1; 
+                    playTransition(() => {
+                        currentLevelIndex.value = index;
+                        initLevel();
+                    });
+                    showToastMsg(`已展卷：${allPoems[index].title}`); // 添加选关提示
+                }, 400);
+            };
+
+            const createInkParticles = (x, y) => {
+                for (let i = 0; i < 8; i++) {
+                    const dot = document.createElement('div');
+                    dot.className = 'ink-dot';
+                    document.body.appendChild(dot);
+                    
+                    dot.style.left = `${x}px`;
+                    dot.style.top = `${y}px`;
+                    
+                    const angle = Math.random() * Math.PI * 2;
+                    const distance = Math.random() * 40 + 20;
+                    const dx = Math.cos(angle) * distance;
+                    const dy = Math.sin(angle) * distance;
+                    
+                    dot.style.setProperty('--dx', `${dx}px`);
+                    dot.style.setProperty('--dy', `${dy}px`);
+                    
+                    dot.animate([
+                        { transform: `translate(0, 0) scale(1)`, opacity: 0.8 },
+                        { transform: `translate(${dx}px, ${dy}px) scale(0)`, opacity: 0 }
+                    ], {
+                        duration: 500,
+                        easing: 'ease-out'
+                    }).onfinish = () => dot.remove();
+                }
+            };
+
+
+			const goBack = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/game/game' });
+			    } else {
+			        console.log('跳转');
+			    }
+			};
+			
+
+            const refreshIcons = () => nextTick(() => lucide.createIcons());
+
+            const initPetals = () => {
+                const canvas = document.getElementById('petalCanvas');
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                let width, height;
+                const resize = () => { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; };
+                window.addEventListener('resize', resize);
+                resize();
+                const petals = [];
+                const petalCount = 100;
+                class Petal {
+                    constructor() { this.reset(); }
+                    reset() {
+                        this.x = Math.random() * width; this.y = Math.random() * height - height;
+                        this.size = Math.random() * 5 + 4; this.speedY = Math.random() * 1 + 0.5;
+                        this.speedX = Math.random() * 1 - 0.5; this.rotation = Math.random() * 360;
+                        this.rotationSpeed = Math.random() * 2 - 1; this.opacity = Math.random() * 0.5 + 0.3;
+                        const colors = ['#eec1c1', '#f7d7d7', '#ffd1d1', '#e8b4b8'];
+                        this.color = colors[Math.floor(Math.random() * colors.length)];
+                    }
+                    update() {
+                        this.y += this.speedY; this.x += this.speedX + Math.sin(this.y * 0.01) * 0.5;
+                        this.rotation += this.rotationSpeed;
+                        if (this.y > height) this.reset(); if (this.x > width) this.x = 0; if (this.x < 0) this.x = width;
+                    }
+                    draw() {
+                        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.rotation * Math.PI / 180);
+                        ctx.globalAlpha = this.opacity; ctx.fillStyle = this.color;
+                        ctx.beginPath(); ctx.ellipse(0, 0, this.size, this.size / 1.8, 0, 0, Math.PI * 2);
+                        ctx.fill(); ctx.restore();
+                    }
+                }
+                for (let i = 0; i < petalCount; i++) petals.push(new Petal());
+                const animate = () => {
+                    ctx.clearRect(0, 0, width, height); petals.forEach(p => { p.update(); p.draw(); });
+                    requestAnimationFrame(animate);
+                };
+                animate();
+            };
+
+            onMounted(() => {
+                refreshIcons();
+                initLevel();
+                initPetals();
+            });
+
+            return {
+                currentLevelIndex, score, hints, gridTiles, selectedTiles, selectedChars,
+                currentPoemTitle, currentPoemAuthor, currentPoemLines, currentLineTarget, currentLinePlaceholder,
+                progressPercentage, gridCols, levelComplete, allPoems,
+                showToast, toastMessage, isResetting, showResetModal, showLevelModal, selectingIndex,
+                handleTileClick, isSelected, nextLevel, openResetModal, confirmReset, showHint, goBack, numToChinese,
+                openLevelModal, selectLevel, isTransitioning, goBack
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>

@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PoemScape - 诗境</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+	<!-- 【必须】UniApp WebView JS Bridge -->
+	<script src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@300;400;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- 【必须引入】UniApp WebView SDK，用于网页与App通信 -->
+    <script type="text/javascript" src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+    
+    <style>
+        /* --- 核心变量定义 --- */
+        :root {
+            --bg-paper: #F7F3E8; /* 宣纸底色 */
+            --ink-black: #1A1A1A; /* 浓墨 */
+            --ink-grey: #5C5C5C;  /* 淡墨 */
+            --cinnabar: #B93A3A;  /* 朱砂红 */
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* --- 全局样式重置 --- */
+
+        body {
+            background-color: #F7F3E8;
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-black);
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- 模拟手机容器 --- */
+        #app {
+            background-color: var(--bg-paper);
+            min-height: 100vh;
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            background-image: radial-gradient(#d6d2c4 1px, transparent 1px);
+            background-size: 20px 20px;
+            padding-bottom: calc(3.5rem + var(--safe-bottom));
+        }
+
+        /* 桌面端样式 */
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                box-shadow: 0 0 40px rgba(0,0,0,0.5);
+                margin: 20px auto;
+                min-height: calc(100vh - 40px);
+                border-radius: 20px;
+                overflow: hidden;
+            }
+            ::-webkit-scrollbar { width: 0px; background: transparent; }
+        }
+
+        .font-title { font-family: 'Ma Shan Zheng', cursive; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .ink-card {
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(0,0,0,0.03);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            border-radius: 12px;
+            transition: transform 0.2s;
+        }
+        .ink-card:active { transform: scale(0.98); }
+
+        .glass-nav {
+            background: rgba(247, 243, 232, 0.95);
+            backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(0,0,0,0.05);
+        }
+
+        .active-tab {
+            color: var(--ink-black);
+            font-weight: 700;
+            font-size: 1.25rem;
+        }
+        .active-tab::after {
+            content: '';
+            display: block;
+            width: 24px;
+            height: 4px;
+            background: var(--cinnabar);
+            border-radius: 4px;
+            margin: 2px auto 0;
+            opacity: 0.9;
+        }
+
+        .active-chip {
+            background-color: #2D2D2D;
+            color: #F7F3E8;
+            border-color: #2D2D2D;
+        }
+
+        /* 弹窗动画 */
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translate(-50%, -40%); }
+        
+        .zoom-enter-active, .zoom-leave-active { transition: transform 0.3s ease, opacity 0.3s ease; }
+        .zoom-enter-from, .zoom-leave-to { opacity: 0; transform: scale(0.9); }
+    </style>
+</head>
+<body>
+
+<div id="app" class="flex flex-col">
+    
+    <header class="relative z-10 px-5 pt-8 pb-2 bg-transparent">
+        <div class="flex justify-between items-center mb-4 pr-4">
+            <div class="flex items-end">
+                <h1 class="text-3xl font-title leading-none mr-2 text-stone-900">诗境</h1>
+                <span class="text-[10px] text-stone-500 mb-1 border-l border-stone-400 pl-2 tracking-widest font-bold">古诗词助手</span>
+            </div>
+        </div>
+
+        <div class="flex space-x-3 items-center">
+            <div class="relative group flex-1">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center cursor-pointer" @click="jumpToSearch">
+                    <i data-lucide="search" class="w-4 h-4 text-stone-400"></i>
+                </div>
+                <input type="text" 
+                       v-model="homeKeyword"
+                       @keyup.enter="jumpToSearch"
+                       class="block w-full pl-9 pr-3 py-2.5 border-none rounded-xl bg-white/60 text-sm placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-stone-300 shadow-sm transition-shadow text-stone-700" 
+                       placeholder="寻觅诗人、佳句...">
+                <div class="absolute inset-y-0 right-0 pr-2 flex items-center">
+                    <div class="p-1 bg-stone-100 rounded text-xs text-stone-400">
+                        <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                    </div>
+                </div>
+            </div>
+            
+            <button @click="handleCheckIn" 
+                    class="flex-shrink-0 active:scale-95 transition-transform flex flex-col items-center justify-center bg-white/60 border border-stone-200 w-10 h-10 rounded-xl shadow-sm">
+                <i data-lucide="calendar-check" class="w-5 h-5 transition-colors" :class="isCheckedIn ? 'text-yellow-600' : 'text-red-800'"></i>
+                <span class="text-[9px] text-stone-600 font-medium transform scale-90">{{ isCheckedIn ? '已签' : '签到' }}</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto">
+        <nav class="px-2 mt-2 border-b border-gray-200/50">
+            <div class="flex justify-around items-end pb-2">
+                <div v-for="(item, index) in categories" :key="index" @click="currentCategory = item.key"
+                    class="px-4 py-1 transition-all duration-300 cursor-pointer text-gray-400 font-title tracking-wide"
+                    :class="currentCategory === item.key ? 'active-tab text-black scale-105' : 'text-sm scale-100'">
+                    {{ item.name }}
+                </div>
+            </div>
+        </nav>
+
+        <div class="mt-5 px-4">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-stone-700 flex items-center">
+                    <span class="w-1 h-3.5 bg-red-800 mr-2 rounded-full"></span>选材
+                </h3>
+            </div>
+            <div class="flex space-x-2 overflow-x-auto hide-scrollbar pb-1 px-1">
+                <button v-for="tag in currentFilters" :key="tag" @click="activeFilter = tag"
+                    class="whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-medium border transition-all duration-200"
+                    :class="activeFilter === tag ? 'active-chip shadow-md' : 'bg-white border-stone-200 text-stone-500 shadow-sm'">
+                    {{ tag }}
+                </button>
+            </div>
+        </div>
+
+        <div class="mt-6 px-4">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-stone-700 flex items-center">
+                    <span class="w-1 h-3.5 bg-red-800 mr-2 rounded-full"></span>名家
+                </h3>
+                <span @click="showAuthorModal = true" class="text-[10px] text-stone-400 flex items-center cursor-pointer active:text-stone-600 p-1">
+                    全部 <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i>
+                </span>
+            </div>
+            <div class="flex space-x-4 overflow-x-auto hide-scrollbar pb-2 px-1">
+                <div class="flex flex-col items-center space-y-1.5 min-w-[3.5rem] cursor-pointer" @click="activeAuthor = 'all'">
+                     <div class="w-12 h-12 rounded-full border-2 flex items-center justify-center bg-stone-100 transition-colors"
+                          :class="activeAuthor === 'all' ? 'border-red-800 bg-red-50' : 'border-transparent'">
+                        <span class="text-xs font-bold text-stone-600">不限</span>
+                     </div>
+                </div>
+                <div v-for="author in currentAuthors" :key="author.name" @click="activeAuthor = author.name"
+                    class="flex flex-col items-center space-y-1.5 min-w-[3.5rem] cursor-pointer group">
+                    <div class="relative">
+                        <img :src="getAvatar(author.name)" class="w-12 h-12 rounded-full object-cover border-2 p-0.5 transition-all"
+                             @error="handleImgError($event, author.name)"
+                             :class="activeAuthor === author.name ? 'border-red-800 scale-105' : 'border-stone-200 opacity-90'">
+                        <span class="absolute -bottom-1 -right-1 bg-stone-800 text-[#F7F3E8] text-[9px] px-1 py-px rounded shadow-sm scale-90 origin-bottom-right">
+                            {{ author.dynasty }}
+                        </span>
+                    </div>
+                    <span class="text-[11px] font-medium transition-colors" :class="activeAuthor === author.name ? 'text-red-800' : 'text-stone-500'">
+                        {{ author.name }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 px-4 pb-4">
+            <div class="flex items-center justify-center my-4 opacity-40">
+                <div class="h-px bg-stone-300 w-12"></div>
+                <span class="mx-3 text-xs font-serif text-stone-500">
+                    {{ activeFilter === '全部' ? '精选' : activeFilter }} · {{ activeAuthor === 'all' ? '雅集' : activeAuthor }}
+                </span>
+                <div class="h-px bg-stone-300 w-12"></div>
+            </div>
+
+            <div class="space-y-4">
+                <div v-for="(poem, idx) in filteredPoems" :key="idx" class="ink-card p-4 relative overflow-hidden group">
+                    <div class="absolute -right-3 -top-2 text-7xl font-title opacity-[0.03] text-black pointer-events-none select-none group-hover:opacity-[0.06] transition-opacity">
+                        {{ poem.bgChar }}
+                    </div>
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex flex-col">
+                            <h4 class="text-lg font-bold text-stone-900 leading-tight">{{ poem.title }}</h4>
+                            <div class="flex items-center mt-1 text-xs text-stone-500">
+                                <span class="bg-stone-100 px-1 rounded text-[10px] mr-2 text-stone-600">{{ poem.dynasty }}</span>
+                                <span>{{ poem.author }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 pl-3 border-l-2 border-red-800/20">
+                        <p v-for="(line, lIdx) in poem.content" :key="lIdx" class="text-[15px] text-stone-700 leading-7 font-serif">{{ line }}</p>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-stone-100 flex justify-between items-center">
+                        <div class="flex space-x-4">
+                            <button @click.stop="handleBookmark(poem)" class="flex items-center text-xs space-x-1 transition-colors group-btn"
+                                    :class="poem.isBookmarked ? 'text-red-800 font-bold' : 'text-stone-400 hover:text-red-700'">
+                                <i data-lucide="bookmark" class="w-3.5 h-3.5" :fill="poem.isBookmarked ? 'currentColor' : 'none'"></i>
+                                <span>{{ poem.isBookmarked ? '已藏' : '收藏' }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="filteredPoems.length === 0" class="py-12 flex flex-col items-center justify-center text-stone-300">
+                    <i data-lucide="scroll" class="w-12 h-12 mb-2 stroke-1"></i>
+                    <p class="text-sm">暂无相关收录</p>
+                </div>
+            </div>
+            
+            <div v-if="filteredPoems.length > 0" class="text-center py-6 text-[10px] text-stone-300">~ 已显示全部内容 ~</div>
+        </div>
+    </main>
+
+    <!-- 底部导航栏 -->
+    <div class="fixed bottom-0 w-full glass-nav z-50 fixed-width-limit" style="max-width: 430px; left: 50%; transform: translateX(-50%);">
+        <div class="flex justify-around items-center h-14 pb-[var(--safe-bottom)] box-content">
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-red-800" @click="goToFrontPage">
+                <i data-lucide="home" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5 font-medium">诗境</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600" @click="goToStudyPage">
+                <i data-lucide="book-open" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">学习</span>
+            </div>
+            <!-- AI问答按钮，绑定点击事件 -->
+			<div class="nav-item flex flex-col items-center justify-center w-full h-full relative group" @click="goToModelPage"> 
+                <div class="absolute -top-6 bg-stone-800 rounded-full p-3 shadow-lg border-[4px] border-[#F7F3E8] active:scale-95 transition-transform">
+			        <i data-lucide="bot" class="w-6 h-6 text-white"></i>
+			    </div>
+			    <span class="text-[10px] mt-6 text-stone-500 group-hover:text-stone-800">AI问答</span>
+			</div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600" @click="goToGamePage">
+                <i data-lucide="dices" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">雅趣</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600" @click="goToUserPage">
+                <i data-lucide="user" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">我的</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 弹窗组件 -->
+    <transition name="fade">
+        <div v-if="showAuthorModal" class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+            <div class="absolute inset-0 bg-stone-900/60 backdrop-blur-sm" @click="showAuthorModal = false"></div>
+            <div class="relative w-full max-w-[430px] h-[80vh] sm:h-[600px] bg-[#F7F3E8] rounded-t-2xl sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-stone-200 flex justify-between items-center bg-[#F7F3E8] z-10">
+                    <div>
+                        <h3 class="text-lg font-title text-stone-800">名家荟萃</h3>
+                        <p class="text-[10px] text-stone-500">共收录 {{ currentAuthors.length }} 位作者</p>
+                    </div>
+                    <button @click="showAuthorModal = false" class="p-2 bg-stone-100 rounded-full text-stone-500 hover:bg-stone-200">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-5">
+                    <div class="grid grid-cols-4 gap-4">
+                        <div class="flex flex-col items-center space-y-2 cursor-pointer" @click="selectAuthorFromModal('all')">
+                            <div class="w-14 h-14 rounded-full border-2 flex items-center justify-center bg-stone-100"
+                                 :class="activeAuthor === 'all' ? 'border-red-800 bg-red-50' : 'border-stone-200'">
+                                <span class="text-xs font-bold text-stone-600">不限</span>
+                            </div>
+                            <span class="text-xs text-stone-600">全部</span>
+                        </div>
+                        <div v-for="author in currentAuthors" :key="author.name" 
+                             class="flex flex-col items-center space-y-2 cursor-pointer" @click="selectAuthorFromModal(author.name)">
+                            <div class="relative">
+                                <img :src="getAvatar(author.name)" class="w-14 h-14 rounded-full object-cover border-2 p-0.5"
+                                     @error="handleImgError($event, author.name)"
+                                     :class="activeAuthor === author.name ? 'border-red-800' : 'border-stone-200'">
+                                <span class="absolute -bottom-1 right-0 bg-stone-800 text-[#F7F3E8] text-[9px] px-1.5 rounded-sm">{{ author.dynasty }}</span>
+                            </div>
+                            <span class="text-xs font-medium" :class="activeAuthor === author.name ? 'text-red-800' : 'text-stone-600'">{{ author.name }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+    <transition name="fade">
+        <div v-if="showCheckInModal" class="fixed inset-0 z-[70] flex items-center justify-center px-8">
+            <div class="absolute inset-0 bg-stone-900/60 backdrop-blur-sm" @click="showCheckInModal = false"></div>
+            <transition name="zoom" appear>
+                <div class="relative bg-[#F7F3E8] w-full max-w-xs rounded-xl shadow-2xl p-6 text-center border border-white/50 transform transition-all">
+                    <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: radial-gradient(#B93A3A 1px, transparent 1px); background-size: 15px 15px;"></div>
+                    <div class="relative z-10">
+                        <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-100 shadow-inner">
+                            <i data-lucide="award" class="w-8 h-8 text-red-800"></i>
+                        </div>
+                        <h3 class="text-2xl font-title text-stone-800 mb-2">签到成功</h3>
+                        <p class="text-stone-500 text-xs mb-6 font-serif">今日好学不倦，诗兴大发<br>获得 <span class="text-red-800 font-bold text-lg mx-1 font-sans">+10</span> 墨点</p>
+                        <button @click="showCheckInModal = false" class="w-full bg-stone-800 text-[#F7F3E8] py-3 rounded-lg text-sm font-bold shadow-lg hover:bg-stone-700 active:scale-95 transition-all">收入囊中</button>
+                    </div>
+                </div>
+            </transition>
+        </div>
+    </transition>
+
+    <transition name="fade">
+        <div v-if="showToast" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-[80] flex flex-col items-center justify-center pointer-events-none">
+            <div class="bg-stone-800/90 backdrop-blur-sm text-[#F7F3E8] px-6 py-3 rounded-full shadow-2xl flex items-center space-x-2 border border-stone-600/30">
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-green-400"></i>
+                <span class="text-sm font-medium tracking-wide font-serif">{{ toastMessage }}</span>
+            </div>
+        </div>
+    </transition>
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, watch, nextTick } = Vue;
+
+    createApp({
+        setup() {
+            const refreshIcons = () => nextTick(() => lucide.createIcons());
+
+            onMounted(() => {
+                refreshIcons();
+                fetchData(currentCategory.value);
+                // 监听 SDK 加载完成
+                document.addEventListener('UniAppJSBridgeReady', function() {
+                   console.log('UniApp Environment Ready');
+                });
+            });
+
+            const showAuthorModal = ref(false);
+            const showCheckInModal = ref(false);
+            const showToast = ref(false);
+            const toastMessage = ref('');
+            const isCheckedIn = ref(false);
+            const currentCategory = ref('shi');
+            const activeFilter = ref('全部');
+            const activeAuthor = ref('all');
+            const currentAuthors = ref([]);
+            const allPoems = ref([]);
+            const homeKeyword = ref('');
+
+            const categories = [
+                { name: '诗', key: 'shi' },
+                { name: '词', key: 'ci' },
+                { name: '曲', key: 'qu' }
+            ];
+
+            const filterMap = {
+                shi: ['全部', '边塞', '田园', '怀古', '送别', '咏物', '爱情', '哲理'],
+                ci: ['全部', '婉约', '豪放', '羁旅', '悼亡', '闺怨'],
+                qu: ['全部', '散曲', '杂剧', '叹世', '归隐', '讽喻']
+            };
+
+            const currentFilters = computed(() => filterMap[currentCategory.value] || []);
+            const filteredPoems = computed(() => {
+                let list = allPoems.value;
+                if (activeFilter.value !== '全部') list = list.filter(p => p.tags && p.tags.includes(activeFilter.value));
+                if (activeAuthor.value !== 'all') list = list.filter(p => p.author === activeAuthor.value);
+                return list;
+            });
+
+            // 【修改跳转逻辑】：直接使用 reLaunch 避免 switchTab 报错
+            const goToModelPage = () => {
+                const action = () => {
+                    // 直接使用 reLaunch，这是最稳妥的跨页跳转方式
+                    // 因为在底部导航栏切换时，重新加载目标页面是合理的行为
+                    uni.reLaunch({
+                        url: '/pages/model/model',
+                        fail: (err) => {
+                            console.error('跳转失败:', err);
+                            // 如果 reLaunch 也失败，尝试 navigateTo（如果目标是普通页面）
+                            uni.navigateTo({ url: '/pages/model/model' });
+                        }
+                    });
+                };
+
+                // 环境检测
+                if (window.uni) {
+                    action();
+                } else {
+                    document.addEventListener('UniAppJSBridgeReady', action);
+                    setTimeout(() => {
+                        if (!window.uni) alert('请在 UniApp 环境中运行');
+                    }, 500);
+                }
+            };
+			
+			// --- Navigation Logic (Added) ---
+			
+			const goToUserPage = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/user/user' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToGamePage = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/game/game' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToFrontPage = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/front/front' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToStudyPage = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/study/study' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+
+            const fetchData = async (category) => {
+                try {
+                    const res = await fetch(`http://127.0.0.1:5000/api/data?category=${category}`);
+                    const data = await res.json();
+                    if (data.authors) currentAuthors.value = data.authors;
+                    if (data.poems) allPoems.value = data.poems;
+                    activeFilter.value = '全部';
+                    activeAuthor.value = 'all';
+                    refreshIcons();
+                } catch (error) {
+                    console.error("无法连接到后端:", error);
+                    showToastMsg("数据加载失败，请检查后端服务");
+                }
+            };
+
+            watch(currentCategory, (newVal) => { fetchData(newVal); });
+
+            const jumpToSearch = () => {
+                if (!homeKeyword.value.trim()) return;
+                window.location.href = `../select/select.html?key=${encodeURIComponent(homeKeyword.value)}`;
+            };
+
+            const handleCheckIn = () => {
+                if(isCheckedIn.value) { showToastMsg("今日已签到"); return; }
+                isCheckedIn.value = true;
+                showCheckInModal.value = true;
+            };
+
+            const handleBookmark = async (poem) => {
+                const originalStatus = poem.isBookmarked;
+                poem.isBookmarked = !poem.isBookmarked;
+                refreshIcons();
+                if(poem.isBookmarked) showToastMsg("已收藏");
+                else showToastMsg("已取消收藏");
+                try {
+                    const res = await fetch('http://127.0.0.1:5000/api/bookmark', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: poem.id })
+                    });
+                    const data = await res.json();
+                    if (!data.success) {
+                        poem.isBookmarked = originalStatus;
+                        refreshIcons();
+                        showToastMsg("操作失败");
+                    }
+                } catch (e) {
+                    poem.isBookmarked = originalStatus;
+                    refreshIcons();
+                    showToastMsg("网络错误");
+                }
+            };
+
+            const showToastMsg = (msg) => {
+                toastMessage.value = msg;
+                showToast.value = true;
+                setTimeout(() => { showToast.value = false; }, 1000);
+            };
+
+            const selectAuthorFromModal = (authorName) => {
+                activeAuthor.value = authorName;
+                showAuthorModal.value = false;
+            };
+
+            const generateSvgAvatar = (name) => {
+                if (!name) return '';
+                const colors = ['#f5f5f4', '#ecfccb', '#e0f2fe', '#fce7f3', '#ffedd5', '#fee2e2'];
+                const i = name.charCodeAt(0) % colors.length;
+                const color = colors[i];
+                const text = name[0]; 
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="background-color: ${color};"><text x="50" y="62" font-family="'Noto Serif SC', serif" font-weight="bold" font-size="55" fill="#44403c" text-anchor="middle">${text}</text></svg>`;
+                return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+            };
+
+            const getAvatar = (name) => {
+                const author = currentAuthors.value.find(a => a.name === name);
+                if (author && author.avatar && author.avatar.trim() !== "" && author.avatar !== "null") return author.avatar; 
+                return generateSvgAvatar(name);
+            };
+
+            const handleImgError = (e, name) => { e.target.src = generateSvgAvatar(name); };
+
+            return {
+                showAuthorModal, showCheckInModal, showToast, toastMessage, isCheckedIn, currentCategory,
+                categories, currentFilters, activeFilter, currentAuthors, activeAuthor, filteredPoems,
+                handleCheckIn, handleBookmark, selectAuthorFromModal, goToModelPage, getAvatar, handleImgError,
+                homeKeyword, jumpToSearch,goToModelPage, goToUserPage, goToGamePage, goToFrontPage,goToStudyPage
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>

@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>墨韵诗途 - 诗词迷宫</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+	<script type="text/javascript" src="https://js.cdn.aliyun.dcloud.net.cn/dev/uni-app/uni.webview.1.5.2.js"></script>
+    <style>
+        /* 引入字体 */
+        @import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;700&display=swap');
+
+        /* 核心布局变量 */
+        :root {
+            --app-max-width: 430px;
+            --app-height: 100vh;
+            --app-margin: 0 auto;
+            --ink-color: #2b2b2b;
+            --paper-color: #f4f1e4;
+        }
+
+        @media (min-width: 600px) {
+            :root {
+                --app-height: calc(100vh - 40px);
+                --app-margin: 20px auto;
+            }
+            body {
+                background-color: #e5e5e5;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #app {
+                border-radius: 24px;
+                box-shadow: 0 0 50px rgba(0,0,0,0.15);
+            }
+        }
+
+        /* 宣纸纹理背景 */
+        .bg-paper {
+            background-color: var(--paper-color);
+            background-image: url("data:image/svg+xml,%3Csvg width='200' height='200' viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.08'/%3E%3C/svg%3E");
+        }
+
+        body {
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-color);
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #app {
+            width: 100%;
+            max-width: var(--app-max-width);
+            height: var(--app-height);
+            margin: var(--app-margin);
+            position: relative;
+            background-color: var(--paper-color);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .font-kai { font-family: 'Ma Shan Zheng', cursive; }
+        .font-serif { font-family: 'Noto Serif SC', serif; }
+
+        /* ================== 深度优化版飘花特效 ================== */
+        #effect-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            /* 关键修改：z-index 设为 1，确保在 main (z-10) 和 header (z-20) 之下 */
+            z-index: 1; 
+            overflow: hidden;
+        }
+
+        /* 外层容器：负责下落和左右摇摆 */
+        .flower-wrapper {
+            position: absolute;
+            top: -50px;
+            animation-name: fall, sway;
+            animation-timing-function: linear, ease-in-out;
+            animation-iteration-count: infinite, infinite;
+            animation-direction: normal, alternate;
+        }
+
+        /* 内层元素：只负责旋转 - 更加透明、若隐若现 */
+        .flower-inner {
+            display: block;
+            color: #ffb7b2; 
+            opacity: 0.2; /* 关键修改：透明度降低到 0.2 */
+            filter: blur(0.5px); /* 保持轻微模糊 */
+            animation: rotate-petal 10s linear infinite;
+            user-select: none;
+        }
+
+        @keyframes fall {
+            0% { transform: translateY(-50px); }
+            100% { transform: translateY(110vh); }
+        }
+
+        @keyframes sway {
+            0% { margin-left: -25px; }
+            100% { margin-left: 25px; }
+        }
+
+        @keyframes rotate-petal {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* ================== 开场动画特效 ================== */
+        #level-start-overlay {
+            position: absolute;
+            inset: 0;
+            background-color: var(--paper-color);
+            z-index: 60;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+        }
+
+        /* 墨韵散开效果 */
+        .animate-ink-reveal {
+            animation: inkReveal 2s ease-in-out forwards;
+        }
+
+        @keyframes inkReveal {
+            0% { opacity: 1; backdrop-filter: blur(10px); }
+            60% { opacity: 1; }
+            100% { opacity: 0; backdrop-filter: blur(0); visibility: hidden; }
+        }
+
+        .start-text-anim {
+            animation: textZoom 2s ease-out forwards;
+        }
+
+        @keyframes textZoom {
+            0% { transform: scale(0.8); opacity: 0; filter: blur(5px); }
+            20% { transform: scale(1.1); opacity: 1; filter: blur(0); }
+            80% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.2); opacity: 0; }
+        }
+
+
+        /* ================== 游戏原有动画 ================== */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+
+        @keyframes scrollOpen {
+            from { transform: scaleY(0) scaleX(0.9); opacity: 0; }
+            to { transform: scaleY(1) scaleX(1); opacity: 1; }
+        }
+        .animate-scroll { animation: scrollOpen 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; transform-origin: center; }
+
+        @keyframes stamp {
+            0% { transform: scale(1.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-stamp { animation: stamp 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes hint-flash {
+            0% { transform: scale(1); background-color: #fff; box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
+            50% { transform: scale(1.2); background-color: #fffbeb; box-shadow: 0 0 20px rgba(212, 175, 55, 0.8); border-color: #d4af37; }
+            100% { transform: scale(1); background-color: transparent; }
+        }
+        .animate-hint { animation: hint-flash 0.8s ease-out; }
+
+        .fade-out { opacity: 0; transition: opacity 0.3s ease-out; }
+        .custom-scrollbar::-webkit-scrollbar { width: 0px; }
+
+        .ink-block {
+            background-color: #e8e6dc; border: 1px solid #d1cec4; color: #44403c; 
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05); font-family: 'Noto Serif SC', serif; font-weight: 700;
+        }
+        .ink-block:active { background-color: #dcd9ce; transform: scale(0.96); }
+
+        .grid-cell-border { border: 1.5px solid rgba(120, 113, 108, 0.5); }
+        .grid-text { font-family: 'Ma Shan Zheng', cursive; font-size: 1.5rem; line-height: 1; }
+        .cell-transition { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+        .grid-cell-error { border-color: #ef4444 !important; background-color: rgba(254, 226, 226, 0.5) !important; color: #b91c1c !important; }
+
+    </style>
+</head>
+<body>
+
+    <div id="app" class="bg-paper">
+
+        <!-- 特效容器：现在位于 z-index: 1 -->
+        <div id="effect-container"></div>
+
+        <!-- 关卡开场动画遮罩 -->
+        <div id="level-start-overlay">
+            <div class="text-center relative z-10" id="start-anim-content">
+                <div class="text-stone-500 font-serif tracking-[0.5em] text-sm mb-4">第<span id="start-level-num">一</span>关</div>
+                <h1 class="font-kai text-6xl text-stone-900 tracking-widest" id="start-level-theme">主题</h1>
+                <div class="w-16 h-1 bg-red-800 mx-auto mt-6 rounded opacity-60"></div>
+            </div>
+            <!-- 背景水墨装饰 (可选) -->
+            <div class="absolute inset-0 opacity-10 flex items-center justify-center pointer-events-none">
+                <span class="font-kai text-[15rem]">诗</span>
+            </div>
+        </div>
+
+        <div class="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.03] z-0 flex items-center justify-center">
+            <span id="bg-char" class="font-kai text-[20rem] text-stone-900 leading-none select-none transform -translate-y-20 transition-all duration-1000">韵</span>
+        </div>
+
+        <header class="flex-none pt-6 pb-2 px-4 w-full flex justify-between items-center z-20">
+            <!-- 左侧按钮组：返回 + 关卡列表 -->
+            <div class="flex items-center space-x-1">
+                <button onclick="goBack()" class="p-2 text-stone-600 active:opacity-60 transition-opacity" title="返回上一页">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+                </button>
+                <button onclick="toggleLevelModal()" class="p-2 text-stone-600 active:opacity-60 transition-opacity" title="关卡目录">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <div class="text-center flex flex-col items-center">
+                <h1 class="text-lg font-bold tracking-[0.3em] font-kai text-stone-800">墨韵诗途</h1>
+                <div class="w-16 h-0.5 bg-stone-300 mt-1 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-stone-600 w-0 transition-all duration-500"></div>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-3">
+                <div class="font-serif text-sm text-stone-600 tracking-wider font-bold" id="timer-display">00:00</div>
+                <button onclick="useHint()" class="p-2 text-stone-600 active:opacity-60 transition-opacity relative group" title="锦囊">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2 1.5-3.5a6 6 0 0 0-11 0c0 1.5.5 2.5 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+                    <span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-[#f4f1e4]"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main 内容区，拥有 z-10，会盖住 z-1 的花瓣 -->
+        <main class="flex-1 w-full flex flex-col items-center justify-center px-2 overflow-hidden relative z-10 mb-2">
+            <div class="mb-4 text-center z-10 opacity-80">
+                <span id="level-title" class="text-sm font-kai tracking-[0.2em] text-[#8B2323] border-b border-[#8B2323]/30 pb-1">加载中...</span>
+            </div>
+            <div class="relative w-full max-w-[96%] aspect-[9/10] max-h-[55vh]">
+                <div id="game-grid" class="grid gap-px w-full h-full content-center transition-all duration-500">
+                    <!-- JS 生成 -->
+                </div>
+            </div>
+        </main>
+
+        <div class="flex-none w-full px-4 pb-8 z-20">
+            <div class="w-full h-56 bg-[#e6e2d3]/50 backdrop-blur-sm rounded-xl border-4 border-double border-stone-300/60 shadow-[0_4px_20px_rgba(0,0,0,0.02)] flex flex-col relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-8 h-8 bg-gradient-to-bl from-white/30 to-transparent pointer-events-none"></div>
+                <div class="flex-none flex justify-between items-center px-6 py-2 border-b border-stone-300/30">
+                     <span class="text-[10px] text-stone-400 font-serif tracking-widest">备选字 · 拾遗</span>
+                     <div class="flex space-x-4">
+                        <button onclick="resetGame()" class="text-stone-500 hover:text-stone-800 transition-colors flex items-center space-x-1 active:scale-95" title="重置">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                        </button>
+                        <button onclick="undoMove()" class="text-stone-500 hover:text-stone-800 transition-colors flex items-center space-x-1 active:scale-95" title="回退">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                        </button>
+                     </div>
+                </div>
+                <div class="flex-1 overflow-y-auto custom-scrollbar p-3">
+                    <div id="word-bank" class="grid grid-cols-7 gap-2 place-items-center pb-2">
+                        <!-- JS 生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 关卡列表弹窗：优化尺寸 -->
+        <div id="level-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-stone-900/60 backdrop-blur-sm transition-opacity duration-300">
+            <!-- 关键修改：h-auto 和 max-h-[70vh] 实现自适应高度 -->
+            <div class="bg-[#fdfbf2] w-5/6 max-w-sm h-auto max-h-[70vh] rounded-xl p-6 flex flex-col shadow-2xl relative border-2 border-stone-200">
+                <div class="flex-none flex justify-between items-center mb-4 border-b border-stone-300 pb-2">
+                    <h2 class="text-xl font-bold font-kai text-stone-800">关卡目录</h2>
+                    <button onclick="toggleLevelModal()" class="text-stone-500 hover:text-stone-800">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+                <!-- 列表区域：保留overflow-y-auto以防内容过多，但通常不需要 -->
+                <div class="flex-1 overflow-y-auto custom-scrollbar pr-1">
+                    <div id="level-list" class="grid grid-cols-1 gap-3"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="toast-msg" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 bg-[#8B2323] text-[#f4f1e4] px-6 py-3 rounded-md shadow-xl font-kai text-lg tracking-widest opacity-0 transition-opacity duration-300 pointer-events-none border border-[#f4f1e4]/20 flex items-center space-x-2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span id="toast-text">白璧微瑕，请推敲</span>
+        </div>
+
+        <div id="feedback-overlay" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-stone-900/30 backdrop-blur-[2px] pointer-events-none transition-opacity duration-300">
+            <div id="feedback-content" class="relative bg-[#fdfbf2] px-10 py-6 rounded shadow-2xl border-y-4 border-stone-800 min-w-[70%] text-center transform scale-0">
+                <div class="absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-[120%] bg-stone-800 rounded-l shadow-lg"></div>
+                <div class="absolute -right-2 top-1/2 -translate-y-1/2 w-3 h-[120%] bg-stone-800 rounded-r shadow-lg"></div>
+                <div class="font-kai text-xl text-stone-500 mb-2 tracking-widest" id="feedback-praise">妙笔生花</div>
+                <div class="font-kai text-3xl text-stone-900 tracking-[0.2em] whitespace-nowrap" id="feedback-text"></div>
+                <div id="feedback-stamp" class="absolute -bottom-5 -right-5 w-16 h-16 border-4 border-red-800 rounded flex items-center justify-center opacity-0 rotate-[-12deg] bg-red-50/10 backdrop-blur-sm shadow-sm">
+                    <span class="text-red-800 font-kai text-xl font-bold">上佳</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结算弹窗：增加关闭按钮 -->
+        <div id="completion-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-stone-900/70 backdrop-blur-sm">
+            <div class="modal-enter bg-[#fdfbf2] w-5/6 max-w-sm rounded-lg p-6 text-center shadow-2xl border border-stone-300 relative">
+                <div class="absolute inset-0 border-2 border-stone-800 m-1.5 rounded pointer-events-none"></div>
+                
+                <!-- 关闭按钮 -->
+                <button onclick="closeCompletionModal()" class="absolute top-3 right-3 text-stone-400 hover:text-stone-800 transition-colors z-20">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+
+                <div class="absolute top-[-20px] left-1/2 -translate-x-1/2 bg-red-800 text-[#fdfbf2] px-4 py-1 rounded shadow-lg">
+                    <span class="font-kai text-lg tracking-widest">金榜题名</span>
+                </div>
+                <div class="mt-4 mb-4">
+                    <h2 class="text-xl font-bold font-kai text-stone-900">满腹经纶</h2>
+                    <div class="w-12 h-0.5 bg-stone-800 mx-auto my-2 rounded-full opacity-20"></div>
+                    <p class="text-stone-600 font-serif text-sm mt-2">耗时：<span id="final-time" class="font-bold">00:00</span></p>
+                </div>
+                <div id="modal-poetry-lines" class="space-y-1.5 mb-6 text-sm text-stone-800 font-kai text-center"></div>
+                <button id="next-level-btn" onclick="nextLevel()" class="w-full bg-stone-800 text-[#fdfbf2] py-2.5 rounded font-bold tracking-[0.2em] hover:bg-stone-700 active:scale-95 transition-all shadow-lg text-xs border border-stone-600">
+                    下一关
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const LEVELS = [
+            // 第一关 (原：千古绝唱)
+            {
+                id: "level_1",
+                theme: "墨染青山",
+                bgChar: "山",
+                gridSize: { rows: 10, cols: 9 }, 
+                routes: [
+                    { id: "r1", line: "白日依山尽", path: ["1,1", "1,2", "1,3", "1,4", "1,5"] },
+                    { id: "r2", line: "青山一道同云雨", path: ["0,4", "1,4", "2,4", "3,4", "4,4", "5,4", "6,4"] },
+                    { id: "r3", line: "巴山夜雨涨秋池", path: ["6,1", "6,2", "6,3", "6,4", "6,5", "6,6", "6,7"] },
+                    { id: "r4", line: "空山新雨后", path: ["5,2", "6,2", "7,2", "8,2", "9,2"] },
+                    { id: "r5", line: "好雨知时节", path: ["8,1", "8,2", "8,3", "8,4", "8,5"] }
+                ],
+                cells: {
+                    "1,1": { type: "fixed", char: "白" }, "1,2": { type: "empty", answer: "日" }, "1,3": { type: "empty", answer: "依" }, "1,4": { type: "empty", answer: "山" }, "1,5": { type: "fixed", char: "尽" },
+                    "0,4": { type: "fixed", char: "青" }, "2,4": { type: "empty", answer: "一" }, "3,4": { type: "empty", answer: "道" }, "4,4": { type: "fixed", char: "同" }, "5,4": { type: "empty", answer: "云" }, "6,4": { type: "empty", answer: "雨" },
+                    "6,1": { type: "fixed", char: "巴" }, "6,2": { type: "empty", answer: "山" }, "6,3": { type: "empty", answer: "夜" }, "6,5": { type: "empty", answer: "涨" }, "6,6": { type: "fixed", char: "秋" }, "6,7": { type: "empty", answer: "池" },
+                    "5,2": { type: "fixed", char: "空" }, "7,2": { type: "empty", answer: "新" }, "8,2": { type: "empty", answer: "雨" }, "9,2": { type: "fixed", char: "后" },
+                    "8,1": { type: "fixed", char: "好" }, "8,3": { type: "empty", answer: "知" }, "8,4": { type: "empty", answer: "时" }, "8,5": { type: "fixed", char: "节" },
+                },
+                wordBank: [
+                    "日", "依", "山", "一", "道", "云", "雨", "山", "夜", "涨", "池", "新", "雨", "知", "时",
+                    "风", "花", "雪", "月", "春", "江", "水", "人", "来", "去", "天", "明", "清", "歌", "酒"
+                ]
+            },
+            // 第二关 (原：诗韵交叉)
+            {
+                id: "level_2",
+                theme: "烟雨归舟",
+                bgChar: "雨",
+                gridSize: { rows: 9, cols: 9 },
+                routes: [
+                    { id: "r1", line: "远山含翠春风雨", path: ["3,1","3,2","3,3","3,4","3,5","3,6","3,7"] },
+                    { id: "r2", line: "烟岚翠影灯火归", path: ["1,4","2,4","3,4","4,4","5,4","6,4","7,4"] },
+                    { id: "r3", line: "微灯照松夜", path: ["5,3","5,4","5,5","5,6","5,7"] },
+                    { id: "r4", line: "春雨过夜寒", path: ["2,7","3,7","4,7","5,7","6,7"] },
+                    { id: "r5", line: "客路晚归舟", path: ["7,1","7,2","7,3","7,4","7,5"] }
+                ],
+                cells: {
+                    // r1 (Row 3, shifted +1 col)
+                    "3,1": { type:"fixed", char:"远" }, "3,2": { type:"empty", answer:"山" }, "3,3": { type:"empty", answer:"含" },
+                    "3,4": { type:"fixed", char:"翠" }, "3,5": { type:"empty", answer:"春" }, "3,6": { type:"empty", answer:"风" },
+                    "3,7": { type:"fixed", char:"雨" },
+                    // r2 (Col 4, shifted +1 col)
+                    "1,4": { type:"fixed", char:"烟" }, "2,4": { type:"empty", answer:"岚" },
+                    "4,4": { type:"empty", answer:"影" }, "5,4": { type:"fixed", char:"灯" }, "6,4": { type:"empty", answer:"火" },
+                    "7,4": { type:"fixed", char:"归" },
+                    // r3 (Row 5, shifted +1 col)
+                    "5,3": { type:"fixed", char:"微" }, "5,5": { type:"empty", answer:"照" }, "5,6": { type:"empty", answer:"松" }, "5,7": { type:"fixed", char:"夜" },
+                    // r4 (Col 7, shifted +1 col)
+                    "2,7": { type:"fixed", char:"春" }, "4,7": { type:"empty", answer:"过" }, "6,7": { type:"fixed", char:"寒" },
+                    // r5 (Row 7, shifted +1 col)
+                    "7,1": { type:"fixed", char:"客" }, "7,2": { type:"empty", answer:"路" }, "7,3": { type:"empty", answer:"晚" }, "7,5": { type:"fixed", char:"舟" }
+                },
+                wordBank: [
+                    "山","含","春","风","岚","影","火","照","松","过","路","晚",
+                    "云","水","月","花","叶","秋","明","远","寒","舟","青","红","紫","天","地","人"
+                ]
+            },
+            // 第三关 (新：山月风云)
+            {
+                id: "level_3",
+                theme: "山月风云",
+                bgChar: "诗",
+                gridSize: { rows: 9, cols: 9 },
+                routes: [
+                    // 七言① 横 row=3 col=1..7
+                    {
+                      id: "r1",
+                      line: "长山入月照秋风",
+                      path: ["3,1","3,2","3,3","3,4","3,5","3,6","3,7"]
+                    },
+                    // 七言② 竖 col=5 row=1..7
+                    {
+                      id: "r2",
+                      line: "疏林月影照行人",
+                      path: ["1,5","2,5","3,5","4,5","5,5","6,5","7,5"]
+                    },
+                    // 五言① 横 row=5 col=1..5
+                    {
+                      id: "r3",
+                      line: "清云随月人",
+                      path: ["5,1","5,2","5,3","5,4","5,5"]
+                    },
+                    // 五言② 竖 col=3 row=3..7
+                    {
+                      id: "r4",
+                      line: "山水云深处",
+                      path: ["3,3","4,3","5,3","6,3","7,3"]
+                    },
+                    // 五言③ 竖 col=7 row=3..7
+                    {
+                      id: "r5",
+                      line: "风过秋林远",
+                      path: ["3,7","4,7","5,7","6,7","7,7"]
+                    }
+                ],
+                cells: {
+                    // r1 长山入月照秋风
+                    "3,1": { type:"fixed", char:"长" },
+                    "3,2": { type:"empty", answer:"山" },
+                    "3,3": { type:"fixed", char:"入" },   // X1 山在 r4
+                    "3,4": { type:"empty", answer:"月" },
+                    "3,5": { type:"fixed", char:"照" },   // X2
+                    "3,6": { type:"empty", answer:"秋" },
+                    "3,7": { type:"fixed", char:"风" },   // X3
+
+                    // r2 疏林月影照行人
+                    "1,5": { type:"fixed", char:"疏" },
+                    "2,5": { type:"empty", answer:"林" },
+                    // "3,5" 照
+                    "4,5": { type:"empty", answer:"影" },
+                    "5,5": { type:"fixed", char:"人" },   // X5
+                    "6,5": { type:"empty", answer:"行" },
+                    "7,5": { type:"fixed", char:"人" },
+
+                    // r3 清云随月人
+                    "5,1": { type:"fixed", char:"清" },
+                    "5,2": { type:"empty", answer:"云" },
+                    "5,3": { type:"fixed", char:"随" },   // X4 云在 r4
+                    "5,4": { type:"empty", answer:"月" },
+                    // "5,5" 人
+
+                    // r4 山水云深处
+                    // "3,3" 入
+                    "4,3": { type:"empty", answer:"水" },
+                    // "5,3" 随
+                    "6,3": { type:"empty", answer:"深" },
+                    "7,3": { type:"fixed", char:"处" },
+
+                    // r5 风过秋林远
+                    // "3,7" 风
+                    "4,7": { type:"empty", answer:"过" },
+                    "5,7": { type:"empty", answer:"秋" },
+                    "6,7": { type:"empty", answer:"林" },
+                    "7,7": { type:"fixed", char:"远" }
+                },
+                wordBank: [
+                    "山","月","风","云","人","秋","水","深","林","过",
+                    "疏","清","随","行","影","长","处","入"
+                ]
+            },
+            // 第四关 (原：清风入弦) - 整体向下移动一行
+            {
+                id: "level_4",
+                theme: "清风入弦",
+                bgChar: "风",
+                gridSize: { rows: 9, cols: 9 },
+                routes: [
+                    { id: "r1", line: "清风山色月照春", path: ["1,1","1,2","1,3","1,4","1,5","1,6","1,7"] }, // Row 1
+                    { id: "r2", line: "春夜微风水满舟", path: ["1,7","2,7","3,7","4,7","5,7","6,7","7,7"] }, // Col 7
+                    { id: "r3", line: "山雨入松风",     path: ["1,3","2,3","3,3","4,3","5,3"] },                 // Col 3
+                    { id: "r4", line: "月照千江云",     path: ["1,5","2,5","3,5","4,5","5,5"] },                 // Col 5
+                    { id: "r5", line: "风吹云入水",     path: ["5,3","5,4","5,5","5,6","5,7"] }                  // Row 5
+                ],
+                cells: {
+                    // r1 清风山色月照春 (Row 1)
+                    "1,1": { type:"empty", answer:"清" },
+                    "1,2": { type:"empty", answer:"风" },
+                    "1,3": { type:"fixed", char:"山" },   // 交叉1 (与 r3)
+                    "1,4": { type:"empty", answer:"色" },
+                    "1,5": { type:"fixed", char:"月" },   // 交叉2 (与 r4)
+                    "1,6": { type:"empty", answer:"照" },
+                    "1,7": { type:"fixed", char:"春" },   // 交叉3 (与 r2)
+
+                    // r2 春夜微风水满舟 (Col 7)
+                    "2,7": { type:"empty", answer:"夜" },
+                    "3,7": { type:"empty", answer:"微" },
+                    "4,7": { type:"empty", answer:"风" },
+                    "5,7": { type:"fixed", char:"水" },   // 交叉6 (与 r5)
+                    "6,7": { type:"empty", answer:"满" },
+                    "7,7": { type:"empty", answer:"舟" },
+
+                    // r3 山雨入松风 (Col 3)
+                    "2,3": { type:"empty", answer:"雨" },
+                    "3,3": { type:"empty", answer:"入" },
+                    "4,3": { type:"empty", answer:"松" },
+                    "5,3": { type:"fixed", char:"风" },   // 交叉4 (与 r5)
+
+                    // r4 月照千江云 (Col 5)
+                    "2,5": { type:"empty", answer:"照" },
+                    "3,5": { type:"empty", answer:"千" },
+                    "4,5": { type:"empty", answer:"江" },
+                    "5,5": { type:"fixed", char:"云" },   // 交叉5 (与 r5)
+
+                    // r5 风吹云入水 (Row 5)
+                    "5,4": { type:"empty", answer:"吹" },
+                    "5,6": { type:"empty", answer:"入" }
+                },
+                wordBank: [
+                    "清","风","色","照","夜","微","满","舟","雨","入","松","千","江","吹",
+                    "花","雪","秋","明","远","林","泉","烟","鹤","沙","舟","光","寒","深"
+                ]
+            }
+        ];
+
+        let currentLevelIndex = 0;
+        let state = {
+            grid: {},
+            selectedCell: null,
+            completedRoutes: [],
+            isComplete: false,
+            wrongCells: [],
+            history: [],
+            hintCell: null,
+            timer: 0,
+            timerInterval: null
+        };
+
+        const praises = ["字字珠玑", "妙笔生花", "文采斐然", "铁画银钩", "落笔生辉"];
+        
+        // 中文数字转换
+        function toChineseNum(num) {
+            const chars = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+            return chars[num] || num;
+        }
+
+        // ====== 1. 生成飘花 ======
+        function initFlowers() {
+            const container = document.getElementById('effect-container');
+            const flowerCount = 35; // 增加数量
+            
+            for (let i = 0; i < flowerCount; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.classList.add('flower-wrapper');
+                
+                const inner = document.createElement('div');
+                inner.classList.add('flower-inner');
+                
+                // 随机大小：大花瓣少，小花瓣多
+                const size = Math.random() * 6 + 8 + 'px'; // 8px - 14px
+                
+                // 随机位置
+                const left = Math.random() * 100 + '%';
+                
+                // 随机动画时长
+                const duration = Math.random() * 5 + 6 + 's'; 
+                
+                // 随机延迟
+                const delay = Math.random() * 5 + 's';
+                
+                wrapper.style.width = size;
+                wrapper.style.height = size;
+                wrapper.style.left = left;
+                wrapper.style.animationDuration = duration;
+                wrapper.style.animationDelay = delay;
+                
+                inner.style.fontSize = size;
+                inner.innerHTML = '🌸'; 
+                
+                wrapper.appendChild(inner);
+                container.appendChild(wrapper);
+            }
+        }
+
+        // ====== 2. 播放关卡开始动画 ======
+        function playStartAnimation(theme, levelIndex) {
+            const overlay = document.getElementById('level-start-overlay');
+            const numEl = document.getElementById('start-level-num');
+            const themeEl = document.getElementById('start-level-theme');
+            const content = document.getElementById('start-anim-content');
+
+            numEl.innerText = toChineseNum(levelIndex + 1);
+            themeEl.innerText = theme;
+
+            // 重置动画类
+            overlay.classList.remove('animate-ink-reveal');
+            content.classList.remove('start-text-anim');
+            void overlay.offsetWidth; // 触发重绘
+
+            // 添加动画
+            overlay.classList.add('animate-ink-reveal');
+            content.classList.add('start-text-anim');
+        }
+
+        function initGame() {
+            const level = LEVELS[currentLevelIndex];
+            
+            // 更新标题和背景字
+            document.getElementById('level-title').innerText = `第${currentLevelIndex + 1}关 · ${level.theme}`;
+            document.getElementById('bg-char').innerText = level.bgChar;
+            
+            const gridEl = document.getElementById('game-grid');
+            gridEl.style.gridTemplateColumns = `repeat(${level.gridSize.cols}, minmax(0, 1fr))`;
+            
+            // 按钮逻辑：根据当前关卡判断
+            const nextBtn = document.getElementById('next-level-btn');
+            // 注意：LEVELS.length 为 4，索引 0, 1, 2 是前三关
+            // 索引 3 是最后一关
+            if (currentLevelIndex < LEVELS.length - 1) {
+                // 前三关
+                nextBtn.innerText = "下一关";
+                nextBtn.onclick = nextLevel;
+            } else {
+                // 最后一关
+                nextBtn.innerText = "已通关全部";
+                nextBtn.onclick = function() { 
+                    closeCompletionModal();
+                    showToast("恭喜您已通关所有关卡！");
+                    // 延迟打开关卡列表，让玩家有个反馈
+                    setTimeout(() => {
+                        toggleLevelModal();
+                    }, 500);
+                };
+            }
+
+            resetGameData();
+            renderWordBank();
+            updateGame();
+            updateProgress();
+            startTimer();
+            generateLevelList();
+
+            // 播放开场动画
+            playStartAnimation(level.theme, currentLevelIndex);
+        }
+
+        function resetGameData() {
+            state.grid = {};
+            state.selectedCell = null;
+            state.completedRoutes = [];
+            state.wrongCells = [];
+            state.history = [];
+            state.isComplete = false;
+            document.getElementById('completion-modal').classList.add('hidden');
+        }
+
+        function toggleLevelModal() {
+            const modal = document.getElementById('level-modal');
+            modal.classList.toggle('hidden');
+        }
+
+        function closeCompletionModal() {
+            document.getElementById('completion-modal').classList.add('hidden');
+        }
+
+        function generateLevelList() {
+            const listEl = document.getElementById('level-list');
+            let html = '';
+            LEVELS.forEach((lvl, idx) => {
+                const isActive = idx === currentLevelIndex ? 'active' : '';
+                const styleClass = isActive 
+                    ? 'border-[#8B2323] bg-[#fff0f0] text-[#8B2323]' 
+                    : 'border-stone-300 bg-[#fdfbf2] text-stone-800';
+                const circleClass = isActive
+                    ? 'bg-[#8B2323] text-white border-none'
+                    : 'bg-transparent border border-stone-400 text-stone-600';
+                    
+                html += `
+                <button onclick="switchLevel(${idx})" class="w-full p-3 rounded-lg flex items-center justify-between group border transition-all active:scale-95 mb-2 ${styleClass}">
+                    <div class="flex items-center space-x-3">
+                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-serif ${circleClass}">${idx + 1}</span>
+                        <span class="font-kai text-lg">${lvl.theme}</span>
+                    </div>
+                    <span class="text-xs text-stone-400 font-serif group-hover:text-stone-600">点击进入</span>
+                </button>`;
+            });
+            listEl.innerHTML = html;
+        }
+
+        function switchLevel(index) {
+            currentLevelIndex = index;
+            toggleLevelModal();
+            initGame();
+        }
+
+        function nextLevel() {
+            if (currentLevelIndex < LEVELS.length - 1) {
+                currentLevelIndex++;
+                initGame();
+            } else {
+                // 理论上最后一关的按钮逻辑不会触发这个，但保留作为保险
+                showToast("恭喜您已通关所有关卡！");
+                toggleLevelModal();
+            }
+        }
+
+        function startTimer() {
+            if (state.timerInterval) clearInterval(state.timerInterval);
+            state.timer = 0;
+            updateTimerDisplay();
+            state.timerInterval = setInterval(() => {
+                state.timer++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (state.timerInterval) clearInterval(state.timerInterval);
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(state.timer / 60).toString().padStart(2, '0');
+            const s = (state.timer % 60).toString().padStart(2, '0');
+            const timeStr = `${m}:${s}`;
+            document.getElementById('timer-display').innerText = timeStr;
+            return timeStr;
+        }
+
+        function updateProgress() {
+            const level = LEVELS[currentLevelIndex];
+            const totalEmptySlots = Object.keys(level.cells).filter(k => level.cells[k].type !== 'fixed').length;
+            const filledSlots = Object.keys(state.grid).length;
+            const percent = totalEmptySlots === 0 ? 0 : (filledSlots / totalEmptySlots) * 100;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast-msg');
+            const textEl = document.getElementById('toast-text');
+            textEl.innerText = msg;
+            
+            if (isError) {
+                toast.classList.remove('bg-stone-800');
+                toast.classList.add('bg-[#8B2323]');
+            } else {
+                toast.classList.remove('bg-[#8B2323]');
+                toast.classList.add('bg-stone-800');
+            }
+
+            toast.classList.remove('hidden');
+            toast.style.opacity = '1';
+            
+            toast.classList.add('animate-shake');
+            setTimeout(() => toast.classList.remove('animate-shake'), 400);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 2000);
+        }
+
+        function showFeedback(text, praise = "妙笔生花") {
+            const overlay = document.getElementById('feedback-overlay');
+            const content = document.getElementById('feedback-content');
+            const textBox = document.getElementById('feedback-text');
+            const praiseBox = document.getElementById('feedback-praise');
+            const stamp = document.getElementById('feedback-stamp');
+
+            textBox.innerText = text;
+            praiseBox.innerText = praise;
+            
+            overlay.classList.remove('hidden');
+            overlay.classList.remove('fade-out');
+            overlay.style.opacity = '1';
+
+            content.classList.remove('animate-scroll');
+            stamp.classList.remove('animate-stamp');
+            
+            void content.offsetWidth;
+            content.classList.add('animate-scroll');
+            setTimeout(() => { stamp.classList.add('animate-stamp'); }, 200);
+            
+            setTimeout(() => { 
+                overlay.classList.add('fade-out');
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('fade-out');
+                }, 300); 
+            }, 900);
+        }
+
+        function showCompletionModal() {
+            const modal = document.getElementById('completion-modal');
+            const linesContainer = document.getElementById('modal-poetry-lines');
+            const finalTimeEl = document.getElementById('final-time');
+            
+            finalTimeEl.innerText = updateTimerDisplay();
+
+            let linesHtml = '';
+            LEVELS[currentLevelIndex].routes.forEach(r => {
+                linesHtml += `<p>${r.line}</p>`;
+            });
+            linesContainer.innerHTML = linesHtml;
+            modal.classList.remove('hidden');
+        }
+
+        function checkNewRoutes() {
+            const level = LEVELS[currentLevelIndex];
+            level.routes.forEach(route => {
+                if (state.completedRoutes.includes(route.id)) return;
+
+                let isRouteFullyFilled = true;
+                let isRouteCorrect = true;
+
+                for (let coord of route.path) {
+                    const config = level.cells[coord];
+                    const userVal = state.grid[coord];
+                    const correctVal = config.answer || config.char;
+
+                    if (config.type !== 'fixed' && !userVal) {
+                        isRouteFullyFilled = false;
+                        break;
+                    }
+                    if (config.type !== 'fixed' && userVal !== correctVal) {
+                        isRouteCorrect = false;
+                    }
+                }
+
+                if (isRouteFullyFilled && isRouteCorrect) {
+                    state.completedRoutes.push(route.id);
+                    const randomPraise = praises[Math.floor(Math.random() * praises.length)];
+                    showFeedback(route.line, randomPraise);
+                }
+            });
+        }
+
+        function validateBoard() {
+            let allCorrect = true;
+            state.wrongCells = [];
+            const level = LEVELS[currentLevelIndex];
+
+            Object.keys(level.cells).forEach(coord => {
+                const config = level.cells[coord];
+                if (config.type !== 'fixed') {
+                    const userVal = state.grid[coord];
+                    const correctVal = config.answer;
+                    if (userVal !== correctVal) {
+                        allCorrect = false;
+                        state.wrongCells.push(coord);
+                    }
+                }
+            });
+
+            if (allCorrect) {
+                state.isComplete = true;
+                stopTimer();
+                showCompletionModal();
+            } else {
+                showToast("白璧微瑕，请推敲", true);
+                updateGame();
+                setTimeout(() => {
+                    state.wrongCells = [];
+                    updateGame();
+                }, 2000);
+            }
+        }
+
+        function useHint() {
+            if (state.isComplete) return;
+            const level = LEVELS[currentLevelIndex];
+
+            const availableCells = Object.keys(level.cells).filter(coord => {
+                const config = level.cells[coord];
+                return config.type !== 'fixed' && !state.grid[coord];
+            });
+
+            if (availableCells.length === 0) {
+                if(Object.keys(state.grid).length > 0) {
+                    showToast("格子已满，请检查", true);
+                }
+                return;
+            }
+
+            const randomCoord = availableCells[Math.floor(Math.random() * availableCells.length)];
+            const correctChar = level.cells[randomCoord].answer;
+
+            state.grid[randomCoord] = correctChar;
+            state.hintCell = randomCoord;
+            state.history.push({ cell: randomCoord, prevChar: null });
+
+            updateProgress();
+            checkNewRoutes();
+            updateGame();
+            
+            setTimeout(() => {
+                state.hintCell = null;
+                updateGame();
+            }, 800);
+
+            const totalEmptySlots = Object.keys(level.cells).filter(k => level.cells[k].type !== 'fixed').length;
+            const filledSlots = Object.keys(state.grid).length;
+            if (filledSlots === totalEmptySlots) {
+                validateBoard();
+            }
+        }
+
+        function jumpToNextCell(currentCoord) {
+            const level = LEVELS[currentLevelIndex];
+            const activeRoutes = level.routes.filter(r => r.path.includes(currentCoord));
+            for (let route of activeRoutes) {
+                const idx = route.path.indexOf(currentCoord);
+                for (let i = idx + 1; i < route.path.length; i++) {
+                    const nextCoord = route.path[i];
+                    const config = level.cells[nextCoord];
+                    if (config && config.type !== 'fixed' && !state.grid[nextCoord]) {
+                        state.selectedCell = nextCoord;
+                        return;
+                    }
+                }
+            }
+            state.selectedCell = null;
+        }
+
+        function handleCellClick(coord) {
+            if (state.isComplete) return;
+            const config = LEVELS[currentLevelIndex].cells[coord];
+            if (!config) return;
+            if (config.type === 'fixed') return; 
+            
+            state.selectedCell = coord;
+            updateGame();
+        }
+
+        function handleWordClick(char) {
+            if (!state.selectedCell || state.isComplete) return;
+            
+            const currentCell = state.selectedCell;
+            const prevChar = state.grid[currentCell] || null;
+            state.history.push({ cell: currentCell, prevChar: prevChar });
+
+            state.grid[currentCell] = char;
+            
+            updateProgress();
+            checkNewRoutes();
+            
+            const level = LEVELS[currentLevelIndex];
+            const totalEmptySlots = Object.keys(level.cells).filter(k => level.cells[k].type !== 'fixed').length;
+            const filledSlots = Object.keys(state.grid).length;
+
+            if (filledSlots === totalEmptySlots) {
+                validateBoard();
+                state.selectedCell = null;
+            } else {
+                jumpToNextCell(currentCell);
+            }
+            
+            updateGame();
+        }
+
+        function undoMove() {
+            if (state.history.length === 0) {
+                showToast("已无路可退");
+                return;
+            }
+            const lastMove = state.history.pop();
+            const { cell, prevChar } = lastMove;
+            if (prevChar) {
+                state.grid[cell] = prevChar;
+            } else {
+                delete state.grid[cell];
+            }
+            state.selectedCell = cell;
+            state.completedRoutes = []; 
+            checkNewRoutes(); 
+            updateProgress();
+            updateGame();
+        }
+
+        function resetGame() {
+            resetGameData();
+            updateGame();
+            updateProgress();
+            startTimer();
+            // 重置也播放开场动画
+            const level = LEVELS[currentLevelIndex];
+            playStartAnimation(level.theme, currentLevelIndex);
+        }
+
+        function updateGame() {
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('game-grid');
+            const level = LEVELS[currentLevelIndex];
+            let html = '';
+            for (let r = 0; r < level.gridSize.rows; r++) {
+                for (let c = 0; c < level.gridSize.cols; c++) {
+                    const coord = `${r},${c}`;
+                    const config = level.cells[coord];
+                    const content = config?.type === 'fixed' ? config.char : (state.grid[coord] || '');
+                    
+                    const shouldShowLine = (state.selectedCell === coord); 
+                    const hasRight = level.routes.some(rt => rt.path.includes(coord) && rt.path[rt.path.indexOf(coord)+1] === `${r},${c+1}`);
+                    const hasBottom = level.routes.some(rt => rt.path.includes(coord) && rt.path[rt.path.indexOf(coord)+1] === `${r+1},${c}`);
+
+                    let cellClass = "w-full h-full rounded-sm select-none flex items-center justify-center cell-transition ";
+                    
+                    if (!config) {
+                        html += `<div class="aspect-square invisible"></div>`;
+                        continue;
+                    } else {
+                        cellClass += "cursor-pointer ";
+                        if (config.type === 'fixed') {
+                            cellClass += "text-[#2b2b2b] font-bold grid-cell-border bg-[#e8e4d9]/50 grid-text ";
+                        } else {
+                            cellClass += "bg-transparent grid-cell-border text-stone-700 grid-text ";
+                        }
+                        
+                        if (state.selectedCell === coord) {
+                            cellClass += "ring-2 ring-[#2b2b2b] bg-white z-20 shadow-lg transform scale-105 rounded border-none ";
+                        }
+                        
+                        if (state.wrongCells.includes(coord)) {
+                            cellClass += "grid-cell-error animate-shake ";
+                        }
+
+                        if (state.hintCell === coord) {
+                            cellClass += "animate-hint ";
+                        }
+                    }
+
+                    const lineColor = 'bg-stone-400';
+                    const lineWidth = 'h-[1.5px] w-[1.5px]';
+
+                    html += `
+                    <div class="relative aspect-square">
+                        ${hasRight && shouldShowLine ? `<div class="absolute top-1/2 left-1/2 w-full ${lineWidth} -z-0 ${lineColor}"></div>` : ''}
+                        ${hasBottom && shouldShowLine ? `<div class="absolute top-1/2 left-1/2 h-full ${lineWidth} -z-0 ${lineColor}"></div>` : ''}
+                        
+                        <div class="${cellClass}" onclick="handleCellClick('${coord}')">
+                            ${content}
+                        </div>
+                    </div>`;
+                }
+            }
+            container.innerHTML = html;
+        }
+
+        function renderWordBank() {
+            const container = document.getElementById('word-bank');
+            const wordBank = LEVELS[currentLevelIndex].wordBank;
+            const shuffled = [...wordBank].sort(() => 0.5 - Math.random());
+            let html = '';
+            shuffled.forEach(char => {
+                html += `
+                <button onclick="handleWordClick('${char}')" 
+                    class="ink-block w-10 h-10 rounded flex items-center justify-center text-lg transition-transform active:scale-95 hover:scale-105">
+                    ${char}
+                </button>`;
+            });
+            container.innerHTML = html;
+        }
+		
+function goBack() {
+            // 1. 检查 uni 对象是否存在 (引入 SDK 后通常就有了)
+            if (typeof uni !== 'undefined') {
+                uni.reLaunch({ url: '/pages/game/game' });
+            } 
+            // 2. 兼容旧版本或特定环境
+            else if (window.uni) {
+                window.uni.reLaunch({ url: '/pages/game/game' });
+            } 
+            // 3. 如果是在电脑浏览器直接打开 HTML (本地调试)
+            else {
+                console.log('当前是本地调试模式，模拟跳转');
+                showToast("模拟跳转至首页");
+                
+                // 如果你是本地浏览器预览，尝试修改 hash 来模拟路由跳转
+                // 注意：这只在 H5 模式有效，纯 HTML 文件打开无效
+                window.location.hash = "/pages/game/game";
+            }
+        }
+
+        // --- 关键：监听 SDK 加载完成 ---
+        document.addEventListener('UniAppJSBridgeReady', function() {
+            // SDK 加载完成后，uni 对象就可用了
+            console.log('UniApp 环境加载完毕');
+            // 有些环境下颜色支持更好，可以在这里做初始化
+        });
+
+        // 初始化雪花和游戏
+        initFlowers();
+        initGame();
+    </script>
+</body>
+</html>

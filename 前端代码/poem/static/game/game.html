@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PoemScape - 雅趣</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script type="text/javascript" src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+    
+    <style>
+        /* --- 核心变量 --- */
+        :root {
+            --bg-paper: #F7F3E8;
+            --ink-black: #2A2A2A;
+            --cinnabar: #B93A3A; /* 朱砂红 */
+            --rouge: #d25b5b;    /* 胭脂色 */
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* --- 基础设置 --- */
+        body {
+            background-color: #F7F3E8;
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-black);
+            margin: 0;
+            overflow: hidden; 
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #app {
+            background-color: var(--bg-paper);
+            height: 100vh;
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            background-image: 
+                url("data:image/svg+xml,%3Csvg width='200' height='200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.08'/%3E%3C/svg%3E"),
+                radial-gradient(#d6d2c4 1px, transparent 1px);
+            background-size: 200px 200px, 24px 24px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                box-shadow: 0 0 50px rgba(0,0,0,0.6);
+                margin: 20px auto;
+                height: calc(100vh - 40px);
+                border-radius: 24px;
+                border: 1px solid #333;
+            }
+        }
+
+        .font-title { font-family: 'Ma Shan Zheng', cursive; }
+        
+        /* --- 落花特效 Canvas --- */
+        #petalCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* --- 底部山水装饰 --- */
+        .mountain-bg {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 30%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23a8a29e' fill-opacity='0.15' d='M0,224L48,213.3C96,203,192,181,288,181.3C384,181,480,203,576,224C672,245,768,267,864,250.7C960,235,1056,181,1152,165.3C1248,149,1344,171,1392,181.3L1440,192L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z'%3E%3C/path%3E%3Cpath fill='%2378716c' fill-opacity='0.1' d='M0,288L48,272C96,256,192,224,288,213.3C384,203,480,213,576,234.7C672,256,768,288,864,288C960,288,1056,256,1152,234.7C1248,213,1344,203,1392,197.3L1440,192L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: bottom;
+            background-size: cover;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.8;
+            mask-image: linear-gradient(to top, black 50%, transparent 100%);
+        }
+
+        /* --- 动画 --- */
+        @keyframes subtle-float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+        .entrance-stagger { animation: subtle-float 6s ease-in-out infinite; }
+        
+        /* 宫灯摇曳动画 */
+        @keyframes lantern-sway {
+            0%, 100% { transform: rotate(2deg); }
+            50% { transform: rotate(-2deg); }
+        }
+        /* 灯光呼吸动画 */
+        @keyframes light-breathe {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.8; }
+        }
+        
+        /* 神秘呼吸光晕 */
+        @keyframes mysterious-breathe {
+            0% { 
+                box-shadow: 0 0 0 rgba(214, 211, 209, 0); 
+                border-color: #d6d3d1;
+            }
+            50% { 
+                box-shadow: 0 0 20px rgba(253, 224, 71, 0.15), 0 0 10px rgba(168, 162, 158, 0.2); 
+                border-color: #a8a29e;
+            }
+            100% { 
+                box-shadow: 0 0 0 rgba(214, 211, 209, 0); 
+                border-color: #d6d3d1;
+            }
+        }
+        
+        /* 扫光流光特效 */
+        @keyframes sheen-slide {
+            0%, 50% { left: -100%; opacity: 0; }
+            51% { opacity: 0.5; }
+            100% { left: 200%; opacity: 0; }
+        }
+
+        /* 游戏卡片微缩放呼吸特效 */
+        @keyframes card-breathe {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.04); }
+        }
+        
+        .animate-card-breathe {
+            animation: card-breathe 4s ease-in-out infinite;
+        }
+
+        /* --- 镀金色文字样式 --- */
+        .text-gilded {
+            background: linear-gradient(135deg, #C6A354 0%, #A08235 50%, #7A6224 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            /* 备用色 */
+            color: #A08235;
+            text-shadow: 0 1px 1px rgba(255, 255, 255, 0.5);
+        }
+        
+        .text-gold-muted {
+            color: #9C844A; /* 哑光金 */
+        }
+        
+        .border-gold-muted {
+            border-color: #D4C5A3;
+        }
+        
+        .bg-gold-light {
+            background-color: #F9F5EA;
+        }
+
+        /* --- 组件样式 --- */
+        .glass-nav {
+            background: rgba(247, 243, 232, 0.85);
+            backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(255,255,255,0.3);
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.02);
+        }
+
+        .game-card {
+			height: max(380px, 36dvh);
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #fff;
+            box-shadow: 
+                0 4px 15px -2px rgba(0,0,0,0.08),
+                0 0 0 1px rgba(0,0,0,0.03),
+                inset 0 0 20px rgba(247, 243, 232, 0.5);
+            transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .game-card:active { transform: scale(0.98) !important; filter: brightness(0.98); }
+
+        /* 特殊卡片：未开发状态 */
+        .game-card-pending {
+            background: #fafaf9; 
+            border: 2px dashed #d6d3d1; 
+            animation: mysterious-breathe 4s ease-in-out infinite;
+            overflow: hidden; 
+        }
+        .game-card-pending:hover {
+            background: #fff;
+        }
+        
+        /* 扫光层 */
+        .game-card-pending::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 50%;
+            height: 100%;
+            background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.6), transparent);
+            transform: skewX(-25deg);
+            animation: sheen-slide 7s infinite ease-in-out;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .card-bg-calligraphy {
+            position: absolute;
+            font-family: 'Ma Shan Zheng', cursive;
+            line-height: 1;
+            pointer-events: none;
+            z-index: 0;
+            color: #1a1a1a;
+            opacity: 0.03;
+            transition: transform 0.6s ease-out;
+            white-space: nowrap;
+        }
+        
+        .game-card:hover .card-bg-calligraphy {
+            transform: scale(1.05) translateX(-5px);
+            opacity: 0.05;
+        }
+
+        /* 竖排诗句样式 */
+        .vertical-verse {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            letter-spacing: 0.3em;
+            font-family: 'Noto Serif SC', serif;
+            font-size: 10px;
+            color: #999;
+            position: absolute;
+            right: 60px; /* 在印章左侧一点 */
+            top: 24px;
+            height: 80px;
+            pointer-events: none;
+            opacity: 0.6;
+            border-right: 1px dashed rgba(0,0,0,0.05); /* 增加一条淡淡的虚线装饰 */
+            padding-right: 8px;
+        }
+
+        /* 底部信息栏样式 */
+        .card-info-bar {
+            margin-top: auto;
+            padding-top: 12px;
+            border-top: 1px solid rgba(0,0,0,0.04);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .card-info-item {
+            display: flex;
+            align-items: center;
+            font-size: 10px;
+            color: #78716c;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <canvas id="petalCanvas"></canvas>
+    <div class="mountain-bg"></div>
+    
+    <header class="relative z-10 px-6 pt-10 pb-2 flex justify-between items-center">
+        <div>
+            <div class="flex items-center space-x-2 mb-1 opacity-60">
+                <i data-lucide="flower" class="w-3 h-3 text-red-800"></i>
+                <span class="text-[10px] font-serif tracking-[0.2em] text-stone-600">雅趣游园</span>
+            </div>
+            <h1 class="text-4xl text-stone-900 font-title relative inline-block">
+                雅趣
+                <span class="absolute -top-1 -right-2 w-2 h-2 bg-red-800 rounded-full opacity-80"></span>
+            </h1>
+        </div>
+        
+        <div class="flex flex-col items-end">
+             <div class="bg-[#1A1A1A] text-[#F7F3E8] px-4 py-1.5 rounded-full text-[12px] font-bold tracking-wider shadow-lg flex items-center border border-stone-600/30">
+                <i data-lucide="user" class="w-3 h-3 mr-2 text-stone-400"></i>
+                <span class="font-serif text-gilded">ID: 88293</span>
+             </div>
+        </div>
+    </header>
+
+    <main class="flex-1 px-5 py-4 flex flex-col space-y-6 overflow-y-auto relative z-10 pb-24 no-scrollbar">
+        
+        <div class="game-card  group cursor-pointer p-5 animate-card-breathe" @click="goToGame1Page">
+            
+            <svg class="absolute right-5 top-5 w-11 h-11 z-20 opacity-90 transition-transform duration-500 group-hover:rotate-12" 
+                 viewBox="0 0 100 100" style="mix-blend-mode: multiply; transform: rotate(5deg);">
+                 <rect x="5" y="5" width="90" height="90" rx="4" fill="none" stroke="#B93A3A" stroke-width="4" />
+                 <rect x="15" y="15" width="70" height="70" rx="2" fill="none" stroke="#B93A3A" stroke-width="1.5" />
+                 <text x="50" y="38" font-family="'Ma Shan Zheng', cursive" font-size="34" fill="#B93A3A" text-anchor="middle" font-weight="bold">益</text>
+                 <text x="50" y="82" font-family="'Ma Shan Zheng', cursive" font-size="34" fill="#B93A3A" text-anchor="middle" font-weight="bold">智</text>
+            </svg>
+            
+            <div class="card-bg-calligraphy text-[6rem] right-[-10px] bottom-[-10px] opacity-[0.04]" @click="goToGame1Page">
+                玲珑骰子
+            </div>
+
+            <div class="vertical-verse" @click="goToGame1Page">
+                闲敲棋子落灯花
+            </div>
+            
+            <div class="relative z-10 flex flex-1" @click="goToGame1Page">
+                <div class="w-24 flex flex-col justify-center items-center border-r border-stone-100 pr-4 mr-4">
+                     <div class="w-16 h-16 relative flex items-center justify-center transition-transform duration-700 ease-in-out group-hover:rotate-6">
+                        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-sm">
+                            <defs>
+                                <linearGradient id="redGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" style="stop-color:#d25b5b;stop-opacity:1" />
+                                    <stop offset="100%" style="stop-color:#B93A3A;stop-opacity:1" />
+                                </linearGradient>
+                            </defs>
+                            <rect x="20" y="20" width="60" height="60" rx="8" transform="rotate(45 50 50)" fill="url(#redGradient)" stroke="#fecaca" stroke-width="2"/>
+                            <g transform="rotate(45 50 50)">
+                                <path d="M50 20 L50 80" stroke="#F7F3E8" stroke-width="2" opacity="0.9"/>
+                                <path d="M20 50 L80 50" stroke="#F7F3E8" stroke-width="2" opacity="0.9"/>
+                                <circle cx="35" cy="35" r="3" fill="#F7F3E8" opacity="0.9"/>
+                                <circle cx="65" cy="65" r="3" fill="#F7F3E8" opacity="0.9"/>
+                                <circle cx="35" cy="65" r="3" fill="#F7F3E8" opacity="0.9"/>
+                                <circle cx="65" cy="35" r="3" fill="#F7F3E8" opacity="0.9"/>
+                            </g>
+                        </svg>
+                     </div>
+                </div>
+
+                <div class="flex-1 flex flex-col justify-center" @click="goToGame1Page">
+                    <h2 class="text-2xl font-bold text-stone-800 font-title mb-1.5">诗词消消乐</h2>
+                    <p class="text-stone-600 text-xs font-medium leading-relaxed font-serif opacity-90 mb-3">
+                        纵横交错九宫格，<br>
+                        指尖轻触连诗韵。
+                    </p>
+                    <div class="flex items-center space-x-2">
+                         <span class="px-2 py-0.5 bg-stone-100 text-stone-500 text-[9px] rounded-sm">休闲</span>
+                         <span class="px-2 py-0.5 bg-stone-100 text-stone-500 text-[9px] rounded-sm">闯关</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-info-bar" @click="goToGame1Page"> 
+                <div class="card-info-item space-x-1">
+                    <span class="text-[9px] text-stone-400 bg-stone-50 px-1 py-0.5 rounded border border-stone-100">今日</span>
+                    <span class="font-serif">长恨歌 · 第3关</span>
+                </div>
+                <div class="card-info-item text-stone-400 cursor-pointer group-hover:text-red-800 transition-colors">
+                    <span>开始挑战</span>
+                    <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="game-card  group cursor-pointer p-5 animate-card-breathe" @click="goToGame2Page">
+            
+            <svg class="absolute right-5 top-5 w-10 h-14 z-20 opacity-90 transition-transform duration-500 group-hover:-rotate-12" 
+                 viewBox="0 0 100 150" style="mix-blend-mode: multiply; transform: rotate(-5deg);">
+                 <path d="M50 10 C 30 10 15 25 15 45 C 15 60 25 70 35 75 C 20 80 5 95 5 115 C 5 135 25 145 50 145 C 75 145 95 135 95 115 C 95 95 80 80 65 75 C 75 70 85 60 85 45 C 85 25 70 10 50 10 Z" 
+                       fill="none" stroke="#2A2A2A" stroke-width="4" />
+                 <path d="M50 18 C 35 18 22 28 22 45 C 22 56 29 64 38 68 C 26 72 13 85 13 115 C 13 130 30 137 50 137 C 70 137 87 130 87 115 C 87 85 74 72 62 68 C 71 64 78 56 78 45 C 78 28 65 18 50 18 Z" 
+                       fill="none" stroke="#2A2A2A" stroke-width="1" />
+                 <text x="50" y="52" font-family="'Ma Shan Zheng', cursive" font-size="30" fill="#2A2A2A" text-anchor="middle" font-weight="bold">通</text>
+                 <text x="50" y="115" font-family="'Ma Shan Zheng', cursive" font-size="34" fill="#2A2A2A" text-anchor="middle" font-weight="bold">幽</text>
+            </svg>
+
+            <div class="card-bg-calligraphy text-[6rem] left-[-20px] top-[-10px] opacity-[0.04]" @click="goToGame2Page">
+                曲径通幽
+            </div>
+
+            <div class="vertical-verse" @click="goToGame2Page">
+                山重水复疑无路
+            </div>
+
+            <div class="relative z-10 flex flex-1" @click="goToGame2Page">
+                <div class="w-24 flex flex-col justify-center items-center border-r border-stone-100 pr-4 mr-4">
+                     <div class="w-16 h-16 relative flex items-center justify-center transition-transform duration-700 ease-out group-hover:scale-105">
+                        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-sm">
+                            <rect x="10" y="10" width="80" height="80" rx="4" fill="#fafaf9" stroke="#78716c" stroke-width="2" />
+                            <path d="M20 20 L80 20 L80 80 L20 80 L20 30 L70 30 L70 70 L30 70 L30 40 L60 40 L60 60 L40 60" 
+                                  fill="none" stroke="#2A2A2A" stroke-width="3" stroke-linecap="square" opacity="0.8"/>
+                            <circle cx="20" cy="20" r="4" fill="#B93A3A" />
+                            <rect x="38" y="58" width="4" height="4" fill="#78716c" />
+                            <path d="M15 85 Q 25 95 35 90" stroke="#a8a29e" stroke-width="1" fill="none" opacity="0.5"/>
+                        </svg>
+                     </div>
+                </div>
+
+                <div class="flex-1 flex flex-col justify-center" @click="goToGame2Page">
+                    <h2 class="text-2xl font-bold text-stone-800 font-title mb-1.5">墨韵诗途</h2>
+                    <p class="text-stone-600 text-xs font-medium leading-relaxed font-serif opacity-90 mb-3">
+                        笔走龙蛇行曲径，<br>
+                        填词成句觅归途。
+                    </p>
+                    <div class="flex items-center space-x-2">
+                         <span class="px-2 py-0.5 bg-stone-100 text-stone-600 text-[9px] rounded-sm">趣味</span>
+                         <span class="px-2 py-0.5 bg-red-50 text-red-800 text-[9px] rounded-sm">填词</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-info-bar" @click="goToGame2Page">
+                <div class="card-info-item space-x-1">
+                    <span class="text-[9px] text-stone-500 bg-stone-100 px-1 py-0.5 rounded border border-stone-200">关卡</span>
+                    <span class="font-serif text-stone-800 font-bold">桃花源 · 第1关</span>
+                </div>
+                <div class="card-info-item text-stone-400 cursor-pointer group-hover:text-stone-700 transition-colors">
+                    <span>启程</span>
+                    <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="game-card  group cursor-pointer p-5 game-card-pending" @click="startGame('coming_soon')">
+            
+            <svg class="absolute right-5 top-5 w-12 h-10 z-20 opacity-80 transition-transform duration-500 group-hover:rotate-6" 
+                 viewBox="0 0 120 100" style="mix-blend-mode: multiply; transform: rotate(-2deg);">
+                 <path d="M10 30 Q 20 10 50 15 Q 80 5 100 25 Q 115 45 105 70 Q 95 90 60 85 Q 30 95 15 75 Q 5 55 10 30 Z" 
+                       fill="none" stroke="#a8a29e" stroke-width="2" stroke-dasharray="5,2"/>
+                 <text x="60" y="60" font-family="'Ma Shan Zheng', cursive" font-size="36" fill="#78716c" text-anchor="middle" font-weight="bold">待续</text>
+            </svg>
+
+            <div class="absolute inset-0 bg-white/40 backdrop-blur-[1px] pointer-events-none z-0"></div>
+
+            <div class="card-bg-calligraphy text-[6rem] right-[-10px] bottom-[-10px] opacity-[0.03]">
+                来日方长
+            </div>
+
+            <div class="vertical-verse">
+                且将新火试新茶
+            </div>
+
+            <div class="relative z-10 flex flex-1">
+                <div class="w-24 flex flex-col justify-center items-center border-r border-stone-200 border-dashed pr-4 mr-4">
+                     <div class="w-16 h-20 relative flex items-center justify-center origin-top" style="animation: lantern-sway 4s ease-in-out infinite;">
+                        <svg viewBox="0 0 100 120" class="w-full h-full drop-shadow-sm opacity-80 group-hover:opacity-100 transition-opacity duration-500">
+                            <line x1="50" y1="0" x2="50" y2="15" stroke="#57534e" stroke-width="1.5" />
+                            
+                            <path d="M25 15 L 75 15 L 65 25 L 35 25 Z" fill="#57534e" />
+                            
+                            <path d="M35 25 L 65 25 L 70 55 L 30 55 Z" fill="none" stroke="#78716c" stroke-width="1.5" />
+                            <rect x="40" y="30" width="20" height="20" rx="1" fill="#fef3c7" style="animation: light-breathe 3s ease-in-out infinite;" />
+                            
+                            <path d="M30 55 L 70 55 L 60 65 L 40 65 Z" fill="#57534e" />
+                            
+                            <path d="M50 65 Q 55 75 50 90" stroke="#a8a29e" stroke-width="1.5" fill="none" />
+                            <path d="M45 65 Q 48 75 42 85" stroke="#d6d3d1" stroke-width="1" fill="none" />
+                            <path d="M55 65 Q 62 75 58 85" stroke="#d6d3d1" stroke-width="1" fill="none" />
+                        </svg>
+                     </div>
+                </div>
+
+                <div class="flex-1 flex flex-col justify-center">
+                    <h2 class="text-2xl font-bold font-title mb-1.5 text-gilded">更多雅趣</h2>
+                    
+                    <p class="text-xs font-medium leading-relaxed font-serif opacity-90 mb-3 text-gold-muted">
+                        灯火阑珊处，<br>
+                        奇思妙想酝酿中。
+                    </p>
+                    <div class="flex items-center space-x-2">
+                         <span class="px-2 py-0.5 bg-gold-light text-gold-muted text-[9px] rounded-sm border border-gold-muted/30">筹备中</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-info-bar border-stone-200 border-dashed">
+                <div class="card-info-item space-x-1">
+                    <span class="text-[9px] text-gold-muted opacity-70">预计</span>
+                    <span class="font-serif text-gold-muted">下个版本更新</span>
+                </div>
+                <div class="card-info-item text-gold-muted opacity-60">
+                    <i data-lucide="hammer" class="w-3 h-3 ml-0.5"></i>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="text-center pt-8 opacity-30 entrance-stagger">
+             <div class="inline-block w-px h-8 bg-stone-400 mb-2"></div>
+             <p class="text-[10px] font-serif text-stone-600 tracking-[0.3em]">雅趣 · 诗境</p>
+        </div>
+
+    </main>
+
+    <div class="fixed bottom-0 w-full glass-nav z-50 fixed-width-limit" style="max-width: 430px; left: 50%; transform: translateX(-50%);">
+        <div class="flex justify-around items-center h-14 pb-[var(--safe-bottom)] box-content">
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors cursor-pointer" @click="goToFrontPage">
+                <i data-lucide="home" class="w-6 h-6 stroke-[1.5]"></i>
+                <span class="text-[10px] mt-0.5 font-medium">诗境</span>
+            </div>
+            
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors" @click="goToStudyPage">
+                <i data-lucide="book-open" class="w-6 h-6 stroke-[1.5]"></i>
+                <span class="text-[10px] mt-0.5 font-medium">学习</span>
+            </div>
+            
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full relative group cursor-pointer" @click="goToModelPage"> 
+                <div class="absolute -top-6 bg-[#1A1A1A] rounded-full p-3 shadow-xl border-[4px] border-[#F7F3E8] group-active:scale-95 transition-transform duration-300">
+                    <i data-lucide="bot" class="w-6 h-6 text-white"></i>
+                </div>
+                <span class="text-[10px] mt-6 text-stone-500 group-hover:text-stone-800 transition-colors font-medium">AI问答</span>
+            </div>
+            
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-red-800 cursor-pointer">
+                <i data-lucide="dices" class="w-6 h-6 stroke-[2]"></i>
+                <span class="text-[10px] mt-0.5 font-bold">雅趣</span>
+            </div>
+            
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors" @click="goToUserPage">
+                <i data-lucide="user" class="w-6 h-6 stroke-[1.5]"></i>
+                <span class="text-[10px] mt-0.5 font-medium">我的</span>
+            </div>
+        </div>
+    </div>
+
+    <transition name="fade">
+        <div v-if="showToast" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-[80] pointer-events-none">
+            <div class="bg-stone-900/95 backdrop-blur-md text-[#F7F3E8] px-6 py-3 rounded-xl shadow-xl flex items-center space-x-3 border border-stone-700/50">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white/80"></i>
+                <span class="text-xs font-bold tracking-wide font-serif">{{ toastMessage }}</span>
+            </div>
+        </div>
+    </transition>
+
+</div>
+
+<script>
+    const { createApp, ref, onMounted, nextTick } = Vue;
+
+    createApp({
+        setup() {
+            const showToast = ref(false);
+            const toastMessage = ref('');
+            
+            const refreshIcons = () => nextTick(() => lucide.createIcons());
+
+            // --- 落花特效逻辑 ---
+            const initPetals = () => {
+                const canvas = document.getElementById('petalCanvas');
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                let width, height;
+                
+                const resize = () => {
+                    width = canvas.width = window.innerWidth;
+                    height = canvas.height = window.innerHeight;
+                };
+                window.addEventListener('resize', resize);
+                resize();
+
+                const petals = [];
+                // 修改：再次增加花瓣数量，从 60 增加到 100，营造“漫天花雨”的感觉
+                const petalCount = 100; 
+
+                class Petal {
+                    constructor() {
+                        this.reset();
+                    }
+                    reset() {
+                        this.x = Math.random() * width;
+                        this.y = Math.random() * height - height; // 从上方随机位置开始
+                        this.size = Math.random() * 5 + 4; // 花瓣稍微大一点
+                        this.speedY = Math.random() * 1 + 0.5;
+                        this.speedX = Math.random() * 1 - 0.5;
+                        this.rotation = Math.random() * 360;
+                        this.rotationSpeed = Math.random() * 2 - 1;
+                        this.opacity = Math.random() * 0.5 + 0.3; // 透明度
+                        // 随机粉色系颜色
+                        const colors = ['#eec1c1', '#f7d7d7', '#ffd1d1', '#e8b4b8'];
+                        this.color = colors[Math.floor(Math.random() * colors.length)];
+                    }
+                    update() {
+                        this.y += this.speedY;
+                        this.x += this.speedX + Math.sin(this.y * 0.01) * 0.5; // 增加一点正弦飘动
+                        this.rotation += this.rotationSpeed;
+                        
+                        if (this.y > height) this.reset();
+                        if (this.x > width) this.x = 0;
+                        if (this.x < 0) this.x = width;
+                    }
+                    draw() {
+                        ctx.save();
+                        ctx.translate(this.x, this.y);
+                        ctx.rotate(this.rotation * Math.PI / 180);
+                        ctx.globalAlpha = this.opacity;
+                        ctx.fillStyle = this.color;
+                        ctx.beginPath();
+                        // 绘制椭圆形状模拟花瓣
+                        ctx.ellipse(0, 0, this.size, this.size / 1.8, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                for (let i = 0; i < petalCount; i++) petals.push(new Petal());
+
+                const animate = () => {
+                    ctx.clearRect(0, 0, width, height);
+                    petals.forEach(p => {
+                        p.update();
+                        p.draw();
+                    });
+                    requestAnimationFrame(animate);
+                };
+                animate();
+            };
+
+            onMounted(() => {
+                refreshIcons();
+                initPetals(); // 启动落花特效
+                
+                // 监听 SDK 加载完成 (匹配代码1逻辑)
+                document.addEventListener('UniAppJSBridgeReady', function() {
+                    console.log('UniApp Environment Ready');
+                });
+            });
+
+            // --- Navigation Logic (Migrated from Code 1) ---
+            const goToGame1Page = () => {
+                if (window.uni) {
+                    uni.navigateTo({ url: '/pages/game1/game1' });
+					console.log('跳转至首页');
+                } else {
+                    console.log('跳转至首页');
+                }
+            };
+			
+			const goToGame2Page = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/game2/game2' });
+					console.log('跳转至首页');
+			    } else {
+			        console.log('跳转至首页');
+			    }
+			};
+			
+            const goToFrontPage = () => {
+                if (window.uni) {
+                    uni.navigateTo({ url: '/pages/front/front' });
+                } else {
+                    console.log('跳转至首页');
+                }
+            };
+            
+            const goToStudyPage = () => {
+                if (window.uni) {
+                    uni.navigateTo({ url: '/pages/study/study' });
+                } else {
+                    console.log('跳转至学习');
+                }
+            };
+
+            const goToUserPage = () => {
+                if (window.uni) {
+                    uni.navigateTo({ url: '/pages/user/user' });
+                } else {
+                    console.log('跳转至我的');
+                }
+            };
+			const goToModelPage = () => {
+			    if (window.uni) {
+			        uni.navigateTo({ url: '/pages/model/model' });
+			    } else {
+			        console.log('跳转至我的');
+			    }
+			};
+
+
+            const startGame = (gameType) => {
+                const msgs = { 
+                    'puzzle': '正在展开棋局...', 
+                    'path_poem': '正在探索墨韵迷宫...',
+                    'coming_soon': '敬请期待新雅趣...' 
+                };
+                showToastMsg(msgs[gameType] || '加载中...');
+                if (gameType !== 'coming_soon') {
+                    setTimeout(() => console.log(`Start: ${gameType}`), 1200);
+                }
+            };
+
+            const showToastMsg = (msg) => {
+                toastMessage.value = msg;
+                showToast.value = true;
+                setTimeout(() => { showToast.value = false; }, 2000);
+            };
+
+            return { 
+                showToast, 
+                toastMessage, 
+                goToFrontPage, 
+                goToStudyPage, 
+                goToModelPage, 
+                goToUserPage, 
+                startGame ,
+				goToGame1Page,
+				goToGame2Page
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>

@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PoemScape - 诗境对话</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+	<!-- 【必须】UniApp WebView JS Bridge -->
+	<script src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@300;400;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- 【必须引入】UniApp WebView SDK -->
+    <script type="text/javascript" src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+    
+    <style>
+        /* --- 核心变量 --- */
+        :root {
+            --bg-paper: #F7F3E8;
+            --ink-black: #1A1A1A;
+            --ink-grey: #5C5C5C;
+            --cinnabar: #B93A3A;
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body {
+            background-color: #F7F3E8;
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-black);
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #app {
+            background-color: var(--bg-paper);
+            min-height: 100vh;
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            background-image: 
+                url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E"),
+                radial-gradient(circle at 10% 20%, rgba(0,0,0,0.02) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(185, 58, 58, 0.03) 0%, transparent 20%);
+            padding-bottom: calc(3.5rem + 4rem + var(--safe-bottom));
+            overflow-x: hidden;
+        }
+
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                box-shadow: 0 0 40px rgba(0,0,0,0.5);
+                margin: 20px auto;
+                min-height: calc(100vh - 40px);
+                border-radius: 20px;
+                overflow: hidden;
+            }
+            ::-webkit-scrollbar { width: 0px; background: transparent; }
+        }
+
+        .font-title { font-family: 'Ma Shan Zheng', cursive; }
+
+        .glass-nav {
+            background: rgba(247, 243, 232, 0.90);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid rgba(0,0,0,0.05);
+        }
+
+        /* 动效 */
+        .message-enter-active, .message-leave-active { transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1); }
+        .message-enter-from { opacity: 0; transform: translateY(20px) scale(0.98); }
+
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+        .slide-up-enter-active, .slide-up-leave-active { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .slide-up-enter-from, .slide-up-leave-to { transform: translateY(100%); }
+        
+        .slide-right-enter-active, .slide-right-leave-active { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .slide-right-enter-from, .slide-right-leave-to { transform: translateX(-100%); }
+
+        textarea:focus {
+            outline: none !important;
+            border-color: var(--cinnabar) !important;
+            box-shadow: 0 0 0 3px rgba(185, 58, 58, 0.15) !important;
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .input-glass {
+            background: linear-gradient(to top, rgba(247, 243, 232, 1) 40%, rgba(247, 243, 232, 0.9) 80%, rgba(247, 243, 232, 0));
+            backdrop-filter: blur(4px);
+        }
+
+        .poem-card-bg {
+            background-image: linear-gradient(to right, rgba(0,0,0,0.02) 1px, transparent 1px);
+            background-size: 24px 100%;
+            box-shadow: 2px 4px 12px rgba(0,0,0,0.06), inset 0 0 20px rgba(245, 240, 225, 0.5);
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .seal-mark {
+            border: 2px solid #B93A3A;
+            color: #B93A3A;
+            border-radius: 4px;
+            padding: 2px 4px;
+            font-size: 10px;
+            font-family: 'Ma Shan Zheng', cursive;
+            display: inline-block;
+            opacity: 0.8;
+            transform: rotate(-5deg);
+        }
+        
+        .sidebar-drawer {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 75%;
+            max-width: 300px;
+            background: #Fcf9f2;
+            z-index: 100;
+            box-shadow: 4px 0 24px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .sidebar-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(26, 26, 26, 0.4);
+            backdrop-filter: blur(2px);
+            z-index: 90;
+        }
+        
+        .modal-overlay {
+            z-index: 150;
+        }
+
+        .tool-icon-wrapper {
+            background: linear-gradient(135deg, #fff 0%, #f7f3e8 100%);
+            border: 1px solid #e5e0d0;
+            transition: all 0.2s;
+            position: relative;
+        }
+        .tool-icon-wrapper:active {
+            transform: scale(0.92);
+            border-color: var(--cinnabar);
+        }
+
+        .avatar-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); 
+        }
+
+        /* --- 导航栏主按钮动效 (保留) --- */
+        @keyframes subtle-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .seal-button {
+            background: linear-gradient(145deg, #D43F3A 0%, #A62121 100%);
+            border: 3px solid #F7F3E8; 
+            box-shadow: 
+                0 6px 12px -2px rgba(139, 28, 28, 0.4),
+                inset 0 2px 4px rgba(255, 255, 255, 0.3),
+                inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        .seal-button::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.15'/%3E%3C/svg%3E");
+            mix-blend-mode: overlay;
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        /* --- 新增：删除弹窗专用动效 (余烬火印) --- */
+        
+        /* 1. 外层慢速逆时针旋转 */
+        @keyframes spin-slow-reverse {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+        .delete-ring-outer {
+            animation: spin-slow-reverse 15s linear infinite;
+            border-color: rgba(92, 92, 92, 0.2); /* 淡墨色 */
+        }
+
+        /* 2. 中层快速顺时针旋转 (破碎感) */
+        @keyframes spin-fast {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .delete-ring-inner {
+            border-top-color: rgba(185, 58, 58, 0.6);
+            border-right-color: transparent;
+            border-bottom-color: rgba(185, 58, 58, 0.3);
+            border-left-color: transparent;
+            animation: spin-fast 3s linear infinite;
+        }
+
+        /* 3. 核心燃烧呼吸 */
+        @keyframes burn-pulse {
+            0%, 100% { box-shadow: 0 0 15px rgba(185, 58, 58, 0.2), inset 0 0 10px rgba(0,0,0,0.5); }
+            50% { box-shadow: 0 0 25px rgba(185, 58, 58, 0.5), inset 0 0 20px rgba(0,0,0,0.2); }
+        }
+        .delete-core-bg {
+            background: radial-gradient(circle at 30% 30%, #D43F3A, #2c2c2c);
+            animation: burn-pulse 2s infinite ease-in-out;
+        }
+
+        /* 4. 内部火星纹理 */
+        .ember-pattern {
+            background-image: radial-gradient(rgba(255, 200, 100, 0.4) 1px, transparent 1px);
+            background-size: 6px 6px;
+            opacity: 0.3;
+        }
+        
+        /* 5. 垃圾桶图标微颤 */
+        @keyframes subtle-shake {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-3deg); }
+            75% { transform: rotate(3deg); }
+        }
+        .icon-shake {
+            animation: subtle-shake 0.4s ease-in-out infinite;
+            animation-play-state: paused;
+        }
+        /* 只有当整个容器 hover 时图标才抖动 */
+        .delete-container:hover .icon-shake {
+            animation-play-state: running;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="app" class="flex flex-col h-screen overflow-hidden">
+    
+    <!-- 侧边栏遮罩 -->
+    <transition name="fade">
+        <div v-if="showSidebar" class="sidebar-overlay" @click="showSidebar = false"></div>
+    </transition>
+
+    <!-- 1. 会话侧边栏 -->
+    <transition name="slide-right">
+        <aside v-if="showSidebar" class="sidebar-drawer">
+            <div class="p-6 border-b border-stone-200/60 bg-[#f7f3e8]">
+                <h2 class="text-xl font-title text-stone-800 mb-1">诗境雅集</h2>
+                <p class="text-xs text-stone-500 font-serif">记录每一次灵感的碰撞</p>
+                <button @click="createNewSession" class="mt-4 w-full bg-stone-800 text-[#F7F3E8] py-2.5 rounded-lg flex items-center justify-center space-x-2 active:bg-stone-700 transition shadow-sm">
+                    <i data-lucide="plus" class="w-4 h-4"></i><span class="text-sm font-medium">开启新对话</span>
+                </button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-3 space-y-2">
+                <div v-for="session in sessions" :key="session.id" 
+                     @click="switchSession(session.id)"
+                     class="group relative p-3 rounded-xl transition-all cursor-pointer border hover:shadow-sm flex items-center justify-between"
+                     :class="currentSessionId === session.id ? 'bg-white border-red-800/30 shadow-sm' : 'border-transparent hover:bg-white hover:border-stone-100'">
+                    
+                    <div class="flex-1 min-w-0 mr-2">
+                        <h3 class="text-sm font-bold text-stone-800 truncate font-serif" 
+                            :class="currentSessionId === session.id ? 'text-red-900' : ''">
+                            {{ session.title }}
+                        </h3>
+                        <div class="flex items-center mt-1.5 text-xs text-stone-400">
+                            <span class="w-1.5 h-1.5 rounded-full mr-1.5 shrink-0" :style="{ background: getRoleColor(session.roleId) }"></span>
+                            <span class="truncate">{{ getRoleName(session.roleId) }} · {{ session.date }}</span>
+                        </div>
+                    </div>
+
+                    <button @click.stop="requestDeleteSession(session.id)" 
+                            class="p-2 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition shrink-0 active:scale-95"
+                            title="删除此对话">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                    
+                    <div v-if="currentSessionId === session.id" class="absolute left-0 top-3 bottom-3 w-1 bg-red-800 rounded-r"></div>
+                </div>
+            </div>
+            
+            <div class="p-4 border-t border-stone-200/60 text-center">
+                <span class="text-[10px] text-stone-400">PoemScape v2.1</span>
+            </div>
+        </aside>
+    </transition>
+
+    <!-- 2. 顶部栏 -->
+    <header class="relative z-10 px-5 pt-8 pb-2 bg-gradient-to-b from-[#F7F3E8] via-[#F7F3E8]/95 to-transparent sticky top-0 backdrop-blur-sm flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <button @click="showSidebar = true" class="p-2 -ml-2 text-stone-600 hover:text-stone-900 active:scale-95 transition">
+                <i data-lucide="menu" class="w-6 h-6 stroke-[1.5]"></i>
+            </button>
+            
+            <div @click="showRoleSelector = true" class="flex items-center gap-2 cursor-pointer group">
+                <div class="w-9 h-9 rounded-xl border border-stone-200 overflow-hidden relative shadow-sm group-hover:border-red-800 transition-colors bg-stone-100">
+                    <img :src="currentRole.avatar" class="avatar-img">
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-sm font-bold text-stone-900 leading-none group-hover:text-red-800 transition-colors font-title text-base">{{ currentRole.name }}</span>
+                    <span class="text-[10px] text-stone-500 leading-tight scale-90 origin-left mt-0.5">{{ currentRole.desc }}</span>
+                </div>
+                <i data-lucide="chevron-down" class="w-3 h-3 text-stone-400 mt-1"></i>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-1">
+            <button @click="requestDeleteCurrentSession" class="p-2 text-stone-400 hover:text-red-800 active:scale-95 transition-colors" title="删除当前对话">
+                <i data-lucide="trash-2" class="w-5 h-5 stroke-[1.5]"></i>
+            </button>
+            <button class="p-2 text-stone-400 hover:text-stone-800 transition-colors">
+                <i data-lucide="more-horizontal" class="w-5 h-5 stroke-[1.5]"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- 3. 聊天内容区域 -->
+    <main class="flex-1 overflow-y-auto px-4 pt-2 pb-4 hide-scrollbar" id="chat-container" ref="chatContainerRef">
+        
+        <div class="text-center py-12 opacity-60" v-if="messages.length === 0">
+            <div class="w-24 h-24 bg-white rounded-2xl mx-auto mb-6 flex items-center justify-center p-1 border border-stone-200 shadow-sm rotate-3 transform transition hover:rotate-0 duration-500">
+                 <img :src="currentRole.avatar" class="w-full h-full rounded-xl object-cover">
+            </div>
+            <h3 class="text-xl font-title text-stone-800 mb-2">{{ currentRole.name }}</h3>
+            <p class="text-sm text-stone-500 font-serif max-w-[80%] mx-auto leading-relaxed">{{ currentRole.greeting }}</p>
+        </div>
+
+        <transition-group name="message">
+            <div v-for="(msg, index) in messages" :key="index" class="mb-6 flex w-full" :class="msg.role === 'user' ? 'justify-end' : 'justify-start'">
+                <div v-if="msg.role === 'ai'" class="flex-shrink-0 mr-3 mt-1 self-start">
+                    <div class="w-9 h-9 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden shadow-sm">
+                        <img :src="currentRole.avatar" class="avatar-img">
+                    </div>
+                </div>
+
+                <div class="max-w-[85%] relative group flex flex-col" :class="msg.role === 'user' ? 'items-end' : 'items-start'">
+                    <div v-if="msg.type === 'text'" 
+                         :class="msg.role === 'ai' 
+                            ? 'bg-white/95 border border-stone-200/60 text-stone-800 rounded-2xl rounded-tl-sm' 
+                            : 'bg-stone-800 text-[#F7F3E8] rounded-2xl rounded-tr-sm'"
+                         class="px-4 py-3 shadow-sm text-[15px] leading-7 font-serif text-justify relative">
+                        <span v-html="formatContent(msg.content)"></span>
+                        <span v-if="msg.isTyping" class="typing-cursor ml-1 text-red-800"></span>
+                        <div v-if="msg.role === 'ai'" class="absolute left-0 top-3 bottom-3 w-[2px] bg-red-800/10 rounded-r"></div>
+                    </div>
+
+                    <div v-else-if="msg.type === 'poem-card'" 
+                         class="bg-[#FCFAF2] poem-card-bg px-6 py-6 rounded-lg shadow-md border border-[#EBE6D6] relative overflow-hidden min-w-[240px]">
+                        <div class="absolute top-0 right-0 p-2 opacity-10 pointer-events-none">
+                            <i data-lucide="flower-2" class="w-24 h-24 text-red-800"></i>
+                        </div>
+                        <div class="text-center relative z-10">
+                            <h3 class="font-title text-xl text-stone-900 mb-1">{{ msg.payload.title }}</h3>
+                            <p class="text-xs text-stone-500 mb-4 font-serif">[{{ msg.payload.dynasty }}] {{ msg.payload.author }}</p>
+                            <div class="space-y-2 text-stone-800 font-serif text-lg leading-loose">
+                                <p v-for="(line, lIdx) in msg.payload.lines" :key="lIdx">{{ line }}</p>
+                            </div>
+                        </div>
+                        <div class="mt-5 pt-3 border-t border-stone-200/50 flex justify-between items-center">
+                            <div class="seal-mark">诗境珍藏</div>
+                            <div class="flex space-x-3 text-stone-400">
+                                <button class="hover:text-red-800 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
+                                <button class="hover:text-red-800 transition"><i data-lucide="copy" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition-group>
+        <div class="h-16"></div>
+    </main>
+
+    <!-- 4. 底部操作区 -->
+    <div class="fixed w-full z-40 fixed-width-limit" style="bottom: calc(3.5rem + var(--safe-bottom)); max-width: 430px; left: 50%; transform: translateX(-50%);">
+        
+        <transition name="slide-up">
+            <div v-if="showTools" class="bg-[#Fcf9f2] border-t border-stone-200 p-5 rounded-t-2xl shadow-[0_-4px_30px_rgba(0,0,0,0.08)] absolute bottom-full w-full left-0 z-0 pb-16">
+                <div class="grid grid-cols-4 gap-y-6 gap-x-4">
+                    <div v-for="tool in tools" :key="tool.name" @click="handleToolClick(tool)" class="flex flex-col items-center space-y-2 cursor-pointer group">
+                        <div class="tool-icon-wrapper w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm text-stone-600 group-hover:text-red-800 group-hover:border-red-800/30">
+                            <div v-html="tool.svg" class="w-7 h-7 stroke-[1.5] fill-current"></div>
+                        </div>
+                        <span class="text-xs text-stone-600 font-medium">{{ tool.name }}</span>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <div class="px-4 pt-2 pb-2 input-glass relative z-10">
+            <div v-if="!showTools && messages.length < 2" class="flex space-x-2 overflow-x-auto hide-scrollbar mb-3 px-1">
+                <button v-for="q in currentRole.suggestions" :key="q" @click="setInput(q)" class="whitespace-nowrap px-3 py-1 bg-white/80 border border-stone-200 rounded-full text-xs text-stone-600 shadow-sm active:scale-95 transition">{{ q }}</button>
+            </div>
+
+            <div class="flex items-end gap-2 bg-white rounded-[24px] p-1.5 shadow-lg border border-stone-100/80">
+                <button @click="toggleTools" class="p-2.5 text-stone-400 hover:text-stone-600 transition-colors active:bg-stone-50 rounded-full" :class="showTools ? 'rotate-45 text-stone-800 bg-stone-100' : ''">
+                    <i data-lucide="plus-circle" class="w-7 h-7 stroke-[1.5] transition-transform duration-300"></i>
+                </button>
+                
+                <textarea 
+                    v-model="inputMessage"
+                    @keydown.enter.prevent="sendMessage"
+                    @focus="showTools = false"
+                    ref="inputRef"
+                    rows="1"
+                    :placeholder="currentRole.placeholder"
+                    class="flex-1 bg-transparent border-2 border-transparent text-stone-800 text-base py-2.5 px-2 max-h-24 resize-none placeholder-stone-400 font-serif leading-6 rounded-xl transition-all duration-200"
+                    style="min-height: 48px;"
+                ></textarea>
+                
+                <button 
+                    @click="sendMessage"
+                    :disabled="!inputMessage.trim() || isThinking"
+                    class="w-11 h-11 rounded-full flex items-center justify-center transition-all duration-300 shadow-sm mb-0.5 flex-shrink-0"
+                    :class="inputMessage.trim() ? 'bg-[#B93A3A] text-white shadow-red-800/20 scale-100 rotate-0' : 'bg-stone-100 text-stone-300 scale-90 -rotate-12'"
+                >
+                    <i data-lucide="send-horizontal" class="w-5 h-5 ml-0.5" :class="inputMessage.trim() ? 'stroke-2' : 'stroke-1'"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 底部导航栏 -->
+    <div class="fixed bottom-0 w-full glass-nav z-50 fixed-width-limit" style="max-width: 430px; left: 50%; transform: translateX(-50%);">
+        <div class="flex justify-around items-center h-14 pb-[var(--safe-bottom)] box-content">
+            <!-- 【修改点 1】绑定点击事件到 goToHome -->
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 cursor-pointer" @click="goToHome">
+                <i data-lucide="home" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5 font-medium">诗境</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 cursor-pointer" @click="goToStudyPage">
+                <i data-lucide="book-open" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">学习</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full relative cursor-pointer group" style="min-width: 80px;" @click="goToModelPage">
+                <div class="-mt-3 seal-button w-11 h-11 rounded-full flex items-center justify-center transition-all duration-300" style="animation: subtle-pulse 3s infinite ease-in-out;">
+                    <i data-lucide="bot" class="w-6 h-6 text-white relative z-10 drop-shadow-md"></i>
+                </div>
+                <span class="text-[10px] mt-1 text-[#B93A3A] font-bold tracking-wide">AI问答</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 cursor-pointer" @click="goToGamePage">
+                <i data-lucide="dices" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">雅趣</span>
+            </div>
+            <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 cursor-pointer"@click="goToUserPage">
+                <i data-lucide="user" class="w-6 h-6 stroke-[1.5]"></i><span class="text-[10px] mt-0.5">我的</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 角色选择弹窗 -->
+    <transition name="fade">
+        <div v-if="showRoleSelector" class="fixed inset-0 z-[60] flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-6" @click.self="showRoleSelector = false">
+            <div class="bg-[#F7F3E8] w-full max-w-sm rounded-2xl shadow-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-red-800/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
+                <h3 class="text-lg font-title text-stone-800 mb-4 flex items-center"><span class="w-1 h-4 bg-red-800 mr-2 rounded-full"></span>选择对弈诗友</h3>
+                <div class="space-y-3">
+                    <div v-for="role in roles" :key="role.id" @click="switchRole(role)" class="flex items-center p-3 rounded-xl border transition-all cursor-pointer hover:bg-white" :class="currentRole.id === role.id ? 'border-red-800 bg-white shadow-sm ring-1 ring-red-800/20' : 'border-transparent hover:border-stone-200'">
+                        <div class="w-12 h-12 rounded-xl border border-stone-200 overflow-hidden mr-3 flex-shrink-0">
+                            <img :src="role.avatar" class="avatar-img">
+                        </div>
+                        <div class="flex-1">
+                            <h4 class="font-bold text-stone-800 text-sm">{{ role.name }}</h4>
+                            <p class="text-xs text-stone-500 mt-0.5">{{ role.desc }}</p>
+                        </div>
+                        <div v-if="currentRole.id === role.id" class="text-red-800"><i data-lucide="check-circle-2" class="w-5 h-5"></i></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+    <!-- 7. 自定义删除确认弹窗 -->
+    <transition name="fade">
+        <div v-if="showDeleteModal" class="fixed inset-0 modal-overlay flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-8" @click.self="showDeleteModal = false">
+            <div class="bg-[#Fcf9f2] w-full max-w-xs rounded-2xl shadow-2xl p-6 relative border border-stone-200 overflow-hidden text-center delete-container">
+                <div class="absolute -top-10 -right-10 w-24 h-24 bg-red-800/5 rounded-full blur-xl pointer-events-none"></div>
+                <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-stone-800/5 rounded-full blur-2xl pointer-events-none"></div>
+                <div class="relative w-24 h-24 mx-auto mb-6 flex items-center justify-center">
+                    <div class="absolute inset-0 border-[1px] border-dashed rounded-full delete-ring-outer opacity-60"></div>
+                    <div class="absolute inset-2 border-[2px] rounded-full delete-ring-inner"></div>
+                    <div class="relative w-16 h-16 rounded-full delete-core-bg flex items-center justify-center shadow-lg border border-white/10 overflow-hidden">
+                        <div class="absolute inset-0 ember-pattern"></div>
+                        <i data-lucide="trash-2" class="w-7 h-7 text-white relative z-10 icon-shake"></i>
+                    </div>
+                </div>
+                <h3 class="text-lg font-title text-stone-800 mb-2">焚稿断念</h3>
+                <p class="text-xs text-stone-500 font-serif mb-6 leading-relaxed">往事随风，此段对话一经删除，<br>将如流水落花，再难寻回。<br>客官当真要删？</p>
+                <div class="flex space-x-3">
+                    <button @click="showDeleteModal = false" class="flex-1 py-2.5 rounded-lg border border-stone-300 text-stone-600 text-sm active:bg-stone-100 transition hover:border-stone-400">且慢</button>
+                    <button @click="confirmDelete" class="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-red-800 to-stone-800 text-white shadow-lg shadow-red-900/20 text-sm font-medium active:scale-95 transition hover:shadow-xl">断念</button>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+</div>
+
+<script>
+    const { createApp, ref, nextTick, onMounted, computed } = Vue;
+
+    createApp({
+        setup() {
+            const showSidebar = ref(false);
+            const showRoleSelector = ref(false);
+            const showTools = ref(false);
+            const inputMessage = ref('');
+            const isThinking = ref(false);
+            const chatContainerRef = ref(null);
+            const inputRef = ref(null);
+            const showDeleteModal = ref(false);
+            const sessionToDelete = ref(null);
+
+            // 【修改点 2】新增 goToHome 函数，使用 uni.reLaunch 实现跳转
+            const goToHome = () => {
+                const action = () => {
+                    // 使用 reLaunch 确保即使首页是 Tabbar 页面也能正确跳转
+                    uni.reLaunch({
+                        url: '/pages/front/front', // 目标路径
+                        fail: (err) => {
+                            console.error('跳转首页失败:', err);
+                            // 失败后的兜底尝试
+                            uni.navigateTo({ url: '/pages/front/front' });
+                        }
+                    });
+                };
+
+                // 环境检测，确保在 UniApp 环境下运行
+                if (window.uni) {
+                    action();
+                } else {
+                    document.addEventListener('UniAppJSBridgeReady', action);
+                    setTimeout(() => {
+                        if (!window.uni) alert('请在 UniApp 环境中运行');
+                    }, 500);
+                }
+            };
+			
+			// --- Navigation Logic (Added) ---
+			
+			const goToModelPage = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/model/model' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToUserPage = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/user/user' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToGamePage = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/game/game' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToFrontPage = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/front/front' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+			const goToStudyPage = () => {
+			    if (window.uni) {
+			        uni.reLaunch({ url: '/pages/study/study' });
+			    } else {
+			        console.log('跳转至AI问答');
+			    }
+			};
+
+            const ToolIcons = {
+                scan: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3" stroke-width="2"/></svg>`,
+                mic: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>`,
+                flower: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l2.5 4.5L19 8l-3 4 1.5 5.5L12 15l-5.5 2.5L8 12l-3-4 4.5-1.5L12 2z" /><circle cx="12" cy="12" r="2"/></svg>`,
+                game: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7"/></svg>`,
+                guess: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><text x="16" y="8" font-size="10" font-weight="bold">?</text></svg>`,
+                image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8.5 13.5L3 19"/><path d="M21 19L14 10l-4 6"/></svg>`,
+                bookmark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-3.5L5 21V5z"/></svg>`,
+                settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20"/><path d="M2 12h20"/><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`
+            };
+
+            const generateAvatar = (name) => {
+                const colors = ['#B93A3A', '#5D6146', '#3E4145', '#8E354A', '#D58E32', '#3C4F65', '#789262', '#B0986C'];
+                let hash = 0;
+                for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+                const color = colors[Math.abs(hash) % colors.length];
+                const char = name[0];
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${color}" /><rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" rx="10" /><circle cx="50" cy="50" r="38" fill="rgba(0,0,0,0.05)" /><text x="50" y="66" font-family="'Ma Shan Zheng', cursive, serif" font-size="55" fill="#F7F3E8" text-anchor="middle" font-weight="bold">${char}</text></svg>`.trim();
+                return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+            };
+
+            const roles = ref([
+                { id: 'boy', name: '书童', desc: '博闻强识，耐心解答', avatar: generateAvatar('书童'), greeting: '客官有礼，小生随时听候差遣。', placeholder: '向书童提问...', suggestions: ['李白的生平', '飞流直下三千尺下一句', '关于月亮的诗'] },
+                { id: 'libai', name: '李白', desc: '豪放飘逸，诗仙太白', avatar: generateAvatar('李白'), greeting: '人生得意须尽欢，莫使金樽空对月！来，与我对饮几杯？', placeholder: '与太白对诗...', suggestions: ['来首喝酒的诗', '评价一下杜甫', '蜀道难'] },
+                { id: 'liqingzhao', name: '李清照', desc: '婉约才女，易安居士', avatar: generateAvatar('李清照'), greeting: '争渡，争渡，惊起一滩鸥鹭。你是来寻词的吗？', placeholder: '与易安居士谈词...', suggestions: ['如梦令', '寻寻觅觅', '关于秋天的词'] },
+                { id: 'sushi', name: '苏轼', desc: '豪放豁达，东坡居士', avatar: generateAvatar('苏轼'), greeting: '竹杖芒鞋轻胜马，谁怕？一蓑烟雨任平生。', placeholder: '与东坡聊聊美食...', suggestions: ['赤壁怀古', '东坡肉的做法', '水调歌头'] }
+            ]);
+            
+            const currentRole = ref(roles.value[0]);
+
+			const sessions = ref([]);
+			const currentSessionId = ref(null);
+
+			const fetchSessions = async () => {
+			  const res = await fetch('http://127.0.0.1:5000/api/sessions');
+			  const list = await res.json();
+			  sessions.value = Array.isArray(list) ? list : [];
+			
+			  // 优先用本地记住的会话（可选，但很实用）
+			  const saved = localStorage.getItem('poemscape_session_id');
+			  const savedId = saved ? Number(saved) : null;
+			
+			  const existsSaved = savedId && sessions.value.some(s => s.id === savedId);
+			
+			  currentSessionId.value = existsSaved
+			    ? savedId
+			    : (sessions.value[0]?.id ?? null);
+			};
+
+
+            const tools = [
+                { name: '拍图识诗', svg: ToolIcons.scan }, { name: '语音吟诵', svg: ToolIcons.mic }, { name: '飞花令', svg: ToolIcons.flower }, { name: '诗词连线', svg: ToolIcons.game },
+                { name: '猜作者', svg: ToolIcons.guess }, { name: '生成配图', svg: ToolIcons.image }, { name: '我的收藏', svg: ToolIcons.bookmark }, { name: '设置', svg: ToolIcons.settings }
+            ];
+
+            const messages = ref([]);
+
+			onMounted(async () => {
+			  refreshIcons();
+			
+			  // 1) 先从后端拉会话列表
+			  await fetchSessions();
+			
+			  // 2) 如果没有任何会话，就创建一个
+			  if (!currentSessionId.value) {
+			    await createNewSession(); // 下面我也给你改造后的 createNewSession
+			  } else {
+			    // 3) 加载该会话的真实历史消息
+			    await loadSessionMessages(currentSessionId.value);
+			  }
+			});
+
+
+            const refreshIcons = () => nextTick(() => lucide.createIcons());
+
+            const scrollToBottom = async () => {
+                await nextTick();
+                if (chatContainerRef.value) {
+                    const el = chatContainerRef.value;
+                    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+                }
+            };
+
+            const toggleTools = () => {
+                showTools.value = !showTools.value;
+                if(showTools.value) scrollToBottom();
+            };
+
+            const switchRole = (role) => {
+                currentRole.value = role;
+                showRoleSelector.value = false;
+                const session = sessions.value.find(s => s.id === currentSessionId.value);
+                if(session) {
+                    session.roleId = role.id;
+                    session.title = `与${role.name}对话`;
+                }
+                messages.value = []; 
+                messages.value.push({ role: 'ai', type: 'text', content: role.greeting, isTyping: false });
+            };
+
+			const createNewSession = async () => {
+			  // 调后端创建会话
+			  const res = await fetch('http://127.0.0.1:5000/api/sessions', {
+			    method: 'POST',
+			    headers: { 'Content-Type': 'application/json' },
+			    body: JSON.stringify({ roleId: currentRole.value.id }) // 用当前角色开新对话
+			  });
+			  const data = await res.json();
+			
+			  // 更新会话列表（插入到最前面）
+			  const newSession = {
+			    id: data.id,
+			    title: data.title || '新对话',
+			    roleId: data.roleId || currentRole.value.id,
+			    date: '刚刚'
+			  };
+			  sessions.value.unshift(newSession);
+			
+			  currentSessionId.value = data.id;
+			  localStorage.setItem('poemscape_session_id', String(data.id));
+			
+			  showSidebar.value = false;
+			
+			  // 加载历史消息（此时后端已写入 greeting 到 chat_messages）
+			  await loadSessionMessages(currentSessionId.value);
+			};
+
+
+            const requestDeleteCurrentSession = () => {
+                sessionToDelete.value = currentSessionId.value;
+                showDeleteModal.value = true;
+            };
+
+            const requestDeleteSession = (id) => {
+                sessionToDelete.value = id;
+                showDeleteModal.value = true;
+            };
+
+            const confirmDelete = () => {
+                if (sessionToDelete.value !== null) {
+                    const id = sessionToDelete.value;
+                    const index = sessions.value.findIndex(s => s.id === id);
+                    if (index !== -1) {
+                        sessions.value.splice(index, 1);
+                        if (id === currentSessionId.value) {
+                            if (sessions.value.length > 0) {
+                                switchSession(sessions.value[0].id);
+                            } else {
+                                createNewSession();
+                            }
+                        }
+                    }
+                }
+                showDeleteModal.value = false;
+                sessionToDelete.value = null;
+            };
+
+            const switchSession = (id) => {
+                currentSessionId.value = id;
+                loadSessionMessages(id);
+                showSidebar.value = false;
+            };
+
+			const loadSessionMessages = async (sessionId) => {
+			  if (!sessionId) return;
+			
+			  // 1) 找到 session，设置当前角色（让你顶部角色 UI 一致）
+			  const session = sessions.value.find(s => s.id === sessionId);
+			  if (session) {
+			    const role = roles.value.find(r => r.id === session.roleId) || roles.value[0];
+			    currentRole.value = role;
+			  }
+			
+			  // 2) 拉真实历史消息
+			  const res = await fetch(`http://127.0.0.1:5000/api/messages?session_id=${sessionId}`);
+			  const list = await res.json();
+			
+			  // 3) 转成你前端气泡需要的格式
+			  messages.value = (Array.isArray(list) ? list : []).map(m => ({
+			    role: m.role === 'ai' ? 'ai' : 'user',
+			    type: 'text',
+			    content: m.content,
+			    isTyping: false
+			  }));
+			
+			  // 兜底：如果历史为空，至少显示 greeting
+			  if (messages.value.length === 0) {
+			    messages.value = [{ role: 'ai', type: 'text', content: currentRole.value.greeting, isTyping: false }];
+			  }
+			
+			  scrollToBottom();
+			};
+
+            
+            const getRoleName = (id) => {
+                const r = roles.value.find(item => item.id === id);
+                return r ? r.name : '未知';
+            };
+            
+            const getRoleColor = (id) => {
+                 const r = roles.value.find(item => item.id === id);
+                 if(!r) return '#999';
+                 const colors = ['#B93A3A', '#5D6146', '#3E4145', '#8E354A', '#D58E32', '#3C4F65', '#789262', '#B0986C'];
+                 let hash = 0;
+                 for (let i = 0; i < r.name.length; i++) hash = r.name.charCodeAt(i) + ((hash << 5) - hash);
+                 return colors[Math.abs(hash) % colors.length];
+            };
+
+            const setInput = (text) => {
+                inputMessage.value = text;
+                if(inputRef.value) inputRef.value.focus();
+            };
+            
+			const handleToolClick = (tool) => {
+			    // 1️⃣ 定义每个工具对应的「快捷短语」
+			    const toolPrompts = {
+			        '飞花令': '我们来玩飞花令吧。',
+			        '诗词连线': '开启诗词连线游戏。',
+			        '猜作者': '和我玩猜作者的游戏。',
+			        '拍图识诗': '我想通过图片识别诗词。',
+			        '语音吟诵': '帮我吟诵一首诗。',
+			        '生成配图': '根据诗词生成一幅意境图。',
+			        '我的收藏': '打开我的诗词收藏。',
+			        '设置': '打开设置。'
+			    };
+			
+			    // 2️⃣ 找到对应快捷短语
+			    const prompt = toolPrompts[tool.name] || `开启${tool.name}功能。`;
+			
+			    // 3️⃣ 像用户手动输入一样
+			    inputMessage.value = prompt;
+			
+			    showTools.value = false;
+			
+			    // 4️⃣ 直接复用你现有的 sendMessage
+			    nextTick(() => {
+			        sendMessage();
+			    });
+			};
+
+
+            const formatContent = (text) => text.replace(/\n/g, '<br>');
+
+			const sendMessage = async () => {
+			    const text = inputMessage.value.trim();
+			    if (!text || isThinking.value) return;
+			
+			    messages.value.push({ role: 'user', type: 'text', content: text });
+			    inputMessage.value = '';
+			    isThinking.value = true;
+			    scrollToBottom();
+			
+			    // 先插入一个“思考中”的 AI 气泡
+			    const aiMsgIndex = messages.value.push({
+			        role: 'ai',
+			        type: 'text',
+			        content: '……',
+			        isTyping: true
+			    }) - 1;
+			
+			    try {
+			        const res = await fetch('http://127.0.0.1:5000/api/chat', {
+			            method: 'POST',
+			            headers: {
+			                'Content-Type': 'application/json'
+			            },
+			            body: JSON.stringify({
+			                session_id: currentSessionId.value,
+			                content: text,
+			                role_id: currentRole.value.id
+			            })
+			        });
+			
+			        const data = await res.json();
+			
+					// ✅ 关键：后端可能会返回真实 session_id（尤其是后端自动创建会话时）
+					if (data.session_id && Number(data.session_id) !== Number(currentSessionId.value)) {
+					  currentSessionId.value = Number(data.session_id);
+					  localStorage.setItem('poemscape_session_id', String(currentSessionId.value));
+					
+					  // 如果 sessions 列表里没有这个会话，刷新一下列表
+					  if (!sessions.value.some(s => s.id === currentSessionId.value)) {
+					    await fetchSessions();
+					  }
+					}
+
+			
+			        messages.value[aiMsgIndex].content = data.reply;
+			    } catch (e) {
+			        messages.value[aiMsgIndex].content = '书童一时走神，请稍后再试。';
+			        console.error(e);
+			    } finally {
+			        messages.value[aiMsgIndex].isTyping = false;
+			        isThinking.value = false;
+			        scrollToBottom();
+			    }
+			};
+
+
+            return {
+                showSidebar, showRoleSelector, showTools, inputMessage, isThinking, chatContainerRef, inputRef, 
+                currentRole, roles, tools, sessions, currentSessionId, messages,
+                showDeleteModal, requestDeleteSession, requestDeleteCurrentSession, confirmDelete,
+                sendMessage, setInput, toggleTools, switchRole, createNewSession, switchSession,
+                formatContent, handleToolClick, getRoleName, getRoleColor,
+                goToHome ,goToModelPage, goToUserPage, goToGamePage, goToFrontPage,goToStudyPage// 导出返回首页方法
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>

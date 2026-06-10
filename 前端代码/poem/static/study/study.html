@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PoemScape - 繁花雅集</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.5.13/vue.global.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600;700;900&family=Ma+Shan+Zheng&family=Zhi+Mang+Xing&family=Long+Cang&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+
+    <style>
+        /* --- 华丽配色系统 --- */
+        :root {
+            --c-vermilion: #cd3f34; /* 朱砂 */
+            --c-indigo: #204368;    /* 靛蓝 */
+            --c-jade: #3c7463;      /* 翡翠 */
+            --c-gold: #eebb4d;      /* 藤黄 */
+            --c-ink: #2b2b2b;
+            --c-paper: #fdfbf7;     /* 更亮一点的宣纸色 */
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body {
+            font-family: 'Noto Serif SC', serif;
+            background-color: var(--c-paper);
+            color: var(--c-ink);
+            overflow: hidden;
+        }
+
+        /* --- 宣纸纹理背景 (回归素雅) --- */
+        .bg-rich-texture {
+            background-color: var(--c-paper);
+            /* 使用噪点滤镜模拟宣纸质感 */
+            background-image: url("data:image/svg+xml,%3Csvg width='200' height='200' viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23noise)' opacity='0.08'/%3E%3C/svg%3E");
+            background-attachment: fixed;
+        }
+
+        /* 字体 */
+        .font-ma { font-family: 'Ma Shan Zheng', cursive; }
+        .font-zhi { font-family: 'Zhi Mang Xing', cursive; }
+        .font-long { font-family: 'Long Cang', cursive; }
+
+        /* 组件样式 */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03), inset 0 0 20px rgba(255, 255, 255, 0.6);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* 进度条 */
+        .ink-bar-container {
+            background: rgba(0,0,0,0.06);
+            border-radius: 999px;
+            overflow: hidden;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+            padding: 2px;
+        }
+        .ink-bar {
+            background: linear-gradient(90deg, #2c2c2c, #4a4a4a, #2c2c2c);
+            background-size: 200% 100%;
+            height: 100%;
+            border-radius: 999px;
+            animation: inkFlow 3s infinite linear;
+            position: relative;
+        }
+        @keyframes inkFlow {
+            0% { background-position: 100% 0; }
+            100% { background-position: -100% 0; }
+        }
+
+        /* 按钮 */
+        .btn-rich {
+            background: linear-gradient(135deg, #2b2b2b 0%, #454545 100%);
+            color: #fceecb;
+            box-shadow: 0 4px 12px rgba(43, 43, 43, 0.4);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-rich:active { transform: scale(0.98); }
+
+        /* AI 按钮特有样式 */
+        .btn-ai {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        /* 飘花 */
+        .falling-petals {
+            position: fixed;
+            top: -10%;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .petal {
+            position: absolute;
+            background: radial-gradient(circle, #ffccd5 0%, #ff99aa 100%);
+            border-radius: 150% 0 150% 0;
+            animation: fall linear infinite;
+            opacity: 0.6;
+        }
+        @keyframes fall {
+            0% { transform: translate(0, -10vh) rotate(0deg) scale(0.8); opacity: 0; }
+            20% { opacity: 0.8; }
+            100% { transform: translate(10vw, 110vh) rotate(360deg) scale(0.6); opacity: 0; }
+        }
+
+        .vertical-text { writing-mode: vertical-rl; text-orientation: mixed; letter-spacing: 0.2em; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .corner-decor { position: absolute; width: 40px; height: 40px; opacity: 0.6; pointer-events: none; }
+
+        /* 动画类 */
+        .toast-enter-active, .toast-leave-active { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-30px) scale(0.9); }
+
+        /* 聊天气泡 */
+        .chat-bubble {
+            max-width: 80%;
+            padding: 10px 14px;
+            border-radius: 16px;
+            position: relative;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .chat-bubble.user {
+            background: #2b2b2b;
+            color: #fceecb;
+            border-bottom-right-radius: 4px;
+            margin-left: auto;
+        }
+        .chat-bubble.ai {
+            background: #fff;
+            color: #333;
+            border: 1px solid #e5e5e5;
+            border-bottom-left-radius: 4px;
+            margin-right: auto;
+        }
+        /* Markdown 样式微调 */
+        .prose p { margin-bottom: 0.5em; }
+        .prose strong { color: #cd3f34; font-weight: bold; }
+
+        /* Loading Dots */
+        .typing-indicator span {
+            display: inline-block;
+            width: 4px;
+            height: 4px;
+            background-color: #ccc;
+            border-radius: 50%;
+            animation: typing 1.4s infinite ease-in-out both;
+            margin: 0 1px;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* --- 底部导航栏样式 (移植自页面一) --- */
+        .glass-nav {
+            background: rgba(253, 251, 247, 0.85); /* 适配页面二的暖色调 */
+            backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(0,0,0,0.05);
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.02);
+        }
+        
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                margin: 0 auto;
+                border-left: 1px solid #eee;
+                border-right: 1px solid #eee;
+            }
+            .fixed-bottom-nav {
+                max-width: 430px;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+        }
+    </style>
+</head>
+<body class="bg-rich-texture h-screen flex flex-col antialiased">
+
+    <div id="petals" class="falling-petals"></div>
+
+    <div id="app" class="flex flex-col h-full relative z-10">
+
+        <transition name="toast">
+            <div v-if="toastMsg" class="fixed top-8 left-0 right-0 z-[60] flex justify-center pointer-events-none">
+                <div class="bg-[#fdfbf7] text-[#8c352e] px-6 py-3 rounded-lg shadow-2xl flex items-center space-x-3 border-y-4 border-[#b13b2e] relative overflow-hidden">
+                    <div class="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/rice-paper.png')]"></div>
+                    <i data-lucide="scroll" class="w-5 h-5 text-[#bfa36f]"></i>
+                    <span class="font-bold font-serif tracking-widest relative z-10">{{ toastMsg }}</span>
+                </div>
+            </div>
+        </transition>
+
+        <header class="pt-12 pb-6 px-6 flex justify-between items-center relative z-20">
+            <div class="absolute top-0 right-8 w-12 h-24 bg-[url('https://api.iconify.design/noto:knot.svg')] bg-no-repeat bg-contain opacity-80 drop-shadow-md"></div>
+            
+            <div class="relative">
+                <div class="flex items-center space-x-2 mb-1">
+                    <div class="w-1 h-4 bg-[#cd3f34] rounded-full"></div>
+                    <p class="text-xs text-[#5c5c5c] font-bold tracking-[0.2em] font-serif">诗词伴行 · 雅趣横生</p>
+                </div>
+                <h1 class="text-4xl font-ma text-[#2b2b2b] drop-shadow-sm">书房 <span class="text-lg text-[#cd3f34] align-top font-zhi">PoemScape</span></h1>
+            </div>
+
+            <div class="relative group">
+                <div class="w-14 h-14 rounded-xl bg-[#b13b2e] p-0.5 shadow-lg transform rotate-3 group-hover:rotate-0 transition-transform duration-300">
+                    <div class="w-full h-full border border-[#fceecb] rounded-[10px] overflow-hidden bg-[#fdfbf7] flex items-center justify-center relative">
+                        <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix" alt="User" class="w-12 h-12">
+                        <div class="absolute bottom-0 right-0 p-0.5 bg-white/80 rounded-tl-md">
+                            <div class="w-4 h-4 border border-[#b13b2e] flex items-center justify-center">
+                                <span class="text-[10px] font-bold text-[#b13b2e] leading-none">印</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="absolute -bottom-4 -left-2 bg-[#eebb4d] text-[#5d4037] text-[10px] font-bold px-2 py-0.5 rounded-full border border-white shadow-sm flex items-center gap-1 z-20">
+                    <i data-lucide="flame" class="w-3 h-3 fill-current"></i>
+                    {{ streakDays }}日连胜
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto no-scrollbar px-6 pb-24 space-y-8 relative z-10">
+            
+            <section>
+                <div class="glass-card rounded-3xl p-1 shadow-xl hover:shadow-2xl transition-all duration-500 group cursor-pointer" @click="startLearning(0)">
+                    <div class="bg-gradient-to-br from-[#fffdf5] to-[#f5f0e1] rounded-[20px] p-6 relative overflow-hidden border border-[#e8dcc5]">
+                        <div class="absolute -right-10 -bottom-10 w-48 h-48 opacity-20 transition-transform duration-700 group-hover:scale-110 group-hover:rotate-6">
+                            <img src="https://api.iconify.design/noto:mountain.svg" class="w-full h-full filter sepia grayscale contrast-150">
+                        </div>
+                        <div class="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/shippo.png')] opacity-10"></div>
+                        <svg class="corner-decor top-2 left-2 text-[#b13b2e]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M4 4h6v2H6v4H4V4z"/></svg>
+                        <svg class="corner-decor top-2 right-2 text-[#b13b2e] rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M4 4h6v2H6v4H4V4z"/></svg>
+
+                        <div class="flex justify-between items-start mb-6 relative z-10">
+                            <div class="flex flex-col">
+                                <div class="bg-[#b13b2e]/10 text-[#b13b2e] text-xs font-bold px-3 py-1 rounded-full self-start mb-2 border border-[#b13b2e]/20 flex items-center">
+                                    <span class="w-1.5 h-1.5 bg-[#b13b2e] rounded-full mr-2 animate-pulse"></span>
+                                    今日修习
+                                </div>
+                                <h2 class="text-3xl font-ma text-[#2b2b2b] drop-shadow-sm">{{ currentPlan.title }}</h2>
+                            </div>
+                            <div class="flex flex-col items-end">
+                                <div class="text-4xl font-long font-bold text-[#204368]">{{ currentPlan.progress }}</div>
+                                <div class="text-[10px] text-gray-500 font-serif tracking-widest">/ {{ currentPlan.total }} 首</div>
+                            </div>
+                        </div>
+
+                        <div class="mb-6 relative z-10">
+                            <div class="flex justify-between text-xs text-[#666] mb-2 font-serif font-medium">
+                                <span>已熟记 {{ currentPlan.progress }} 首</span>
+                                <span class="text-[#b13b2e]">待复习 {{ currentPlan.review }} 首</span>
+                            </div>
+                            <div class="ink-bar-container h-3 w-full bg-stone-200/50">
+                                <div class="ink-bar" :style="{ width: (currentPlan.progress / currentPlan.total * 100) + '%' }"></div>
+                            </div>
+                        </div>
+
+                        <button class="w-full btn-rich py-3.5 rounded-xl font-serif tracking-[0.2em] font-bold flex items-center justify-center relative z-10 overflow-hidden group">
+                            <span class="relative z-10 flex items-center">
+                                <i data-lucide="book-open" class="w-4 h-4 mr-2"></i> 展卷诵读
+                            </span>
+                            <div class="absolute inset-0 bg-white/10 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 ease-in-out"></div>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <div class="flex items-center mb-4">
+                    <i data-lucide="brush" class="w-5 h-5 mr-2 opacity-60 text-[#5c5c5c]"></i>
+                    <h3 class="font-bold text-lg font-serif text-[#2b2b2b]">文房四宝</h3>
+                    <div class="h-[1px] bg-gradient-to-r from-[#d1d5db] to-transparent flex-1 ml-4"></div>
+                </div>
+                <div class="grid grid-cols-4 gap-4">
+                    <div v-for="(tool, idx) in tools" :key="tool.name" 
+                         @click="handleToolClick(tool)"
+                         class="flex flex-col items-center group cursor-pointer">
+                        <div class="w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg transition-all duration-300 transform group-hover:-translate-y-1 group-hover:rotate-3 mb-2 relative overflow-hidden border border-white/50"
+                             :style="{ background: tool.isAI ? 'linear-gradient(135deg, #e0f2fe 0%, #dbeafe 100%)' : `linear-gradient(135deg, ${tool.color}15, ${tool.color}30)` }">
+                             <div v-if="tool.isAI" class="absolute inset-0 bg-gradient-to-tr from-blue-400/20 to-purple-400/20 mix-blend-overlay"></div>
+                             
+                             <div class="absolute inset-0 opacity-20 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/asfalt-light.png')]"></div>
+                            <i :data-lucide="tool.icon" class="w-7 h-7 transition-transform group-hover:scale-110 relative z-10" :style="{ color: tool.color }"></i>
+                            
+                            <div v-if="tool.isAI" class="absolute top-1 right-1 text-[10px]">✨</div>
+                        </div>
+                        <span class="text-xs font-bold text-[#555] font-serif group-hover:text-[#b13b2e] transition-colors">{{ tool.name }}</span>
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-lg font-serif text-[#2b2b2b]">典籍收藏</h3>
+                    <div class="flex items-center text-xs text-[#888] font-serif">
+                        更多 <i data-lucide="chevron-right" class="w-3 h-3 ml-1"></i>
+                    </div>
+                </div>
+                <div class="flex space-x-4 overflow-x-auto no-scrollbar py-4 px-1 -mx-1">
+                    <div v-for="plan in plans" :key="plan.title" 
+                         @click="switchPlan(plan)"
+                         class="flex-shrink-0 w-36 glass-card p-4 rounded-xl relative overflow-hidden group cursor-pointer transition-all duration-300 transform hover:scale-105" 
+                         :class="currentPlan.title === plan.title ? 'ring-2 ring-[#eebb4d] ring-offset-2' : ''"
+                         :style="{ borderTop: `4px solid ${plan.color}` }">
+                        
+                        <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-white/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                        <div class="text-[10px] uppercase font-bold tracking-widest mb-2 opacity-60" :style="{ color: plan.color }">{{ plan.level }}</div>
+                        <div class="font-bold text-lg mb-8 font-ma leading-snug text-[#2b2b2b] relative z-10">{{ plan.title }}</div>
+                        <div class="absolute -bottom-2 -right-2 opacity-10 group-hover:opacity-20 transition-opacity transform group-hover:rotate-12 duration-500">
+                            <i :data-lucide="plan.icon" class="w-16 h-16" :style="{ color: plan.color }"></i>
+                        </div>
+                        <div class="text-[10px] bg-[#f7f3e8] border border-[#e5e7eb] inline-block px-2 py-1 rounded shadow-sm relative z-10 font-mono text-[#666]">{{ plan.count }} 首</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="mb-6 relative" id="daily-section">
+                <div class="absolute top-0 left-4 right-4 h-3 bg-[#5d4037] rounded-full shadow-md z-0"></div>
+                <div class="glass-card mt-1.5 mx-1 p-0 rounded-b-xl rounded-t-sm border-0 shadow-lg relative overflow-hidden bg-[#fdfbf7]">
+                    <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/rice-paper.png')] opacity-60"></div>
+                    <div class="absolute top-0 left-0 right-0 h-4 bg-gradient-to-b from-black/10 to-transparent z-10"></div>
+
+                    <div class="p-5 relative z-10">
+                        <div class="flex items-center justify-between mb-4 border-b border-dashed border-[#d1d5db] pb-2">
+                            <div class="flex items-center space-x-2">
+                                <div class="w-8 h-8 bg-[#cd3f34]/10 rounded-full flex items-center justify-center text-[#cd3f34]">
+                                    <i data-lucide="brush" class="w-4 h-4"></i>
+                                </div>
+                                <span class="font-bold text-[#444] font-serif">日课 · 默写</span>
+                            </div>
+                            <div class="text-xs font-bold text-[#eebb4d]" v-if="dailyCompleted">
+                                <i data-lucide="award" class="inline w-4 h-4 mr-1"></i>今日功德圆满
+                            </div>
+                        </div>
+                        
+                        <div class="py-4 text-center">
+                            <p class="text-2xl font-ma text-[#2b2b2b] tracking-wider leading-relaxed">
+                                {{ dailyPoem.part1 }}，<br>
+                                <span 
+                                    class="border-b-2 border-[#888] border-dashed inline-block min-w-[120px] py-1 mx-1 px-2 transition-all duration-300 cursor-pointer font-zhi text-3xl text-[#cd3f34]"
+                                    :class="showDailyAnswer || dailyCompleted ? 'border-solid border-transparent scale-110' : 'text-transparent hover:bg-black/5'"
+                                    @click="toggleDailyAnswer"
+                                >
+                                    {{ dailyPoem.answer }}
+                                </span>。
+                            </p>
+                            <div class="flex items-center justify-center mt-6 text-sm text-[#888] font-serif space-x-2">
+                                <span class="w-8 h-[1px] bg-[#ccc]"></span>
+                                <span>{{ dailyPoem.dynasty }} · {{ dailyPoem.author }}《{{ dailyPoem.title }}》</span>
+                                <span class="w-8 h-[1px] bg-[#ccc]"></span>
+                            </div>
+                        </div>
+
+                        <div class="flex space-x-3 mt-4" v-if="!dailyCompleted">
+                            <button @click="toggleDailyAnswer" class="flex-1 py-3 rounded-lg border-2 border-[#e5e7eb] text-sm hover:bg-[#f3f4f6] transition font-bold text-[#666] font-serif">{{ showDailyAnswer ? '隐去答案' : '偷看一眼' }}</button>
+                            <button @click="completeDaily" class="flex-1 py-3 rounded-lg bg-[#cd3f34] text-[#fdfbf7] text-sm shadow-lg hover:shadow-xl active:scale-95 transition font-bold font-serif tracking-widest flex items-center justify-center"><i data-lucide="feather" class="w-4 h-4 mr-2"></i> 提笔写就</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <div class="fixed bottom-0 w-full glass-nav z-50 fixed-bottom-nav">
+            <div class="flex justify-around items-center h-14 pb-[var(--safe-bottom)] box-content px-2">
+                
+                <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors cursor-pointer" @click="goToFrontPage">
+                    <i data-lucide="home" class="w-6 h-6 stroke-[1.5]"></i>
+                    <span class="text-[10px] mt-0.5 font-medium">诗境</span>
+                </div>
+                
+                <div class="nav-item flex flex-col items-center justify-center w-full h-full text-[#cd3f34] cursor-pointer" @click="goToStudyPage">
+                    <i data-lucide="book-open" class="w-6 h-6 stroke-[2]"></i>
+                    <span class="text-[10px] mt-0.5 font-bold">学习</span>
+                </div>
+                
+                <div class="nav-item flex flex-col items-center justify-center w-full h-full relative group cursor-pointer" @click="goToModelPage"> 
+                    <div class="absolute -top-6 bg-[#1A1A1A] rounded-full p-3 shadow-xl border-[4px] border-[#F7F3E8] group-active:scale-95 transition-transform duration-300">
+                        <i data-lucide="bot" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="text-[10px] mt-6 text-stone-500 group-hover:text-stone-800 transition-colors font-medium">AI问答</span>
+                </div>
+                
+                <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors cursor-pointer" @click="goToGamePage">
+                    <i data-lucide="dices" class="w-6 h-6 stroke-[1.5]"></i>
+                    <span class="text-[10px] mt-0.5 font-medium">雅趣</span>
+                </div>
+                
+                <div class="nav-item flex flex-col items-center justify-center w-full h-full text-stone-400 hover:text-stone-600 transition-colors" @click="goToUserPage">
+                    <i data-lucide="user" class="w-6 h-6 stroke-[1.5]"></i>
+                    <span class="text-[10px] mt-0.5 font-medium">我的</span>
+                </div>
+            </div>
+        </div>
+
+        <transition enter-active-class="transition duration-500 ease-out" enter-from-class="translate-y-full opacity-0" enter-to-class="translate-y-0 opacity-100" leave-active-class="transition duration-300 ease-in" leave-from-class="translate-y-0 opacity-100" leave-to-class="translate-y-full opacity-0">
+            <div v-if="isLearning" class="fixed inset-0 bg-[#fdfbf7] z-[100] flex flex-col h-full overflow-hidden">
+                <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/shippo.png')] opacity-[0.03]"></div>
+                <div class="absolute top-[-20%] left-[-20%] w-[140%] h-[60%] bg-gradient-to-b from-[#eebb4d]/20 to-transparent rounded-[100%] blur-3xl pointer-events-none"></div>
+
+                <div class="px-6 py-6 flex justify-between items-center relative z-20">
+                    <button @click="closeLearning" class="w-10 h-10 rounded-full bg-white border border-[#eee] flex items-center justify-center text-[#555] hover:rotate-90 transition duration-300 shadow-sm"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    <div class="font-serif font-bold text-[#cd3f34] text-sm tracking-[0.3em] uppercase border-y border-[#cd3f34]/30 py-1">沉浸背诵</div>
+                    <div class="w-10"></div>
+                </div>
+
+                <div class="flex-1 flex flex-col items-center justify-center p-8 text-center relative overflow-y-auto no-scrollbar z-10">
+                    <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-[20rem] font-ma text-[#2b2b2b] opacity-[0.02] pointer-events-none whitespace-nowrap select-none writing-vertical">{{ activePoem.title ? activePoem.title[0] : '' }}</div>
+
+                    <div class="inline-block mb-6 relative">
+                         <div class="absolute inset-0 bg-[#cd3f34] blur-xl opacity-20 rounded-full"></div>
+                         <h2 class="text-5xl font-bold mb-2 font-ma text-[#2b2b2b] relative z-10 drop-shadow-sm">{{ activePoem.title }}</h2>
+                    </div>
+                    
+                    <div class="flex items-center justify-center space-x-2 mb-12">
+                        <span class="w-12 h-[1px] bg-[#cd3f34]/50"></span>
+                        <p class="text-[#555] font-serif font-bold text-lg text-[#cd3f34]">{{ activePoem.dynasty }} · {{ activePoem.author }}</p>
+                        <span class="w-12 h-[1px] bg-[#cd3f34]/50"></span>
+                    </div>
+
+                    <div class="w-full max-w-md space-y-6 mb-20">
+                         <div class="text-3xl leading-[2.5] font-zhi text-[#2b2b2b] transition-all duration-700" :class="isReciting ? 'blur-lg opacity-30 scale-95' : 'blur-0 opacity-100 scale-100'">
+                             <p v-for="(line, idx) in activePoem.content" :key="idx" class="relative hover:text-[#cd3f34] transition-colors cursor-default">
+                                {{ line }}
+                             </p>
+                         </div>
+                    </div>
+
+                    <div class="flex items-center space-x-12 relative">
+                        <div class="relative group">
+                            <div v-if="isRecording" class="absolute inset-0 bg-[#cd3f34] rounded-full animate-ping opacity-30"></div>
+                            <button @click="toggleRecording" class="w-24 h-24 rounded-full border-[3px] transition-all duration-300 flex items-center justify-center relative z-10 shadow-xl overflow-hidden group-active:scale-95" :class="isRecording ? 'border-[#cd3f34] bg-[#fff]' : 'border-transparent bg-white'">
+                                <i :data-lucide="isRecording ? 'square' : 'mic'" class="w-8 h-8 fill-current relative z-10 transition-colors" :class="isRecording ? 'text-[#cd3f34]' : 'text-[#555]'"></i>
+                            </button>
+                            <span class="absolute -bottom-10 left-1/2 transform -translate-x-1/2 text-xs font-bold text-[#888] tracking-widest">{{ isRecording ? '点击结束' : '长按背诵' }}</span>
+                        </div>
+                        <div class="relative group">
+                            <button @click="nextPoem" class="w-24 h-24 rounded-full bg-[#204368] text-[#fdfbf7] flex items-center justify-center shadow-2xl hover:bg-[#1a3654] transition-all transform hover:scale-105 active:scale-95 border-4 border-[#fff]/20"><i data-lucide="check" class="w-10 h-10"></i></button>
+                            <span class="absolute -bottom-10 left-1/2 transform -translate-x-1/2 text-xs font-bold text-[#888] tracking-widest">已掌握</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition enter-active-class="transition duration-500 ease-out" enter-from-class="translate-x-full" enter-to-class="translate-x-0" leave-active-class="transition duration-300 ease-in" leave-from-class="translate-x-0" leave-to-class="translate-x-full">
+            <div v-if="isInterpreting" class="fixed inset-0 bg-[#f7f3e8] z-[90] flex flex-col h-full overflow-hidden">
+                <div class="absolute left-0 top-0 bottom-0 w-2 bg-[#b13b2e] z-50 shadow-lg"></div>
+                
+                <div class="pl-8 pr-6 py-5 z-20 flex items-center space-x-4 bg-[#f7f3e8]/90 backdrop-blur-md border-b border-[#e5e5e5]">
+                    <button @click="closeInterpretation" class="w-10 h-10 rounded-full border border-[#d1d5db] bg-white flex items-center justify-center text-[#555] hover:bg-[#f3f4f6] transition shadow-sm"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                    <div class="flex-1">
+                        <div v-if="!interpretingPoem" class="relative group">
+                            <i data-lucide="search" class="absolute left-4 top-3 w-4 h-4 text-[#999]"></i>
+                            <input v-model="searchQuery" type="text" placeholder="寻章摘句..." class="w-full bg-white border border-[#d1d5db] rounded-full py-2.5 pl-10 pr-4 text-sm font-serif focus:outline-none focus:border-[#b13b2e] transition-all shadow-inner placeholder-[#ccc]">
+                        </div>
+                        <div v-else class="text-center pr-10"><h3 class="font-ma text-xl text-[#2b2b2b]">诗词释义</h3></div>
+                    </div>
+                </div>
+
+                <div v-if="!interpretingPoem" class="flex-1 overflow-y-auto pl-8 pr-6 py-6 no-scrollbar z-10">
+                    <div v-if="filteredLibrary.length === 0" class="flex flex-col items-center justify-center h-full text-[#999]"><i data-lucide="bird" class="w-12 h-12 mb-4 opacity-50"></i><p class="font-serif tracking-widest">空山不见人</p></div>
+                    <div v-else class="space-y-4">
+                        <div v-for="poem in filteredLibrary" :key="poem.id" @click="selectPoemForInterpret(poem)" class="group bg-white p-5 rounded-xl border-l-4 border-[#ccc] hover:border-[#b13b2e] shadow-sm hover:shadow-lg transition-all cursor-pointer relative overflow-hidden">
+                            <div class="absolute right-2 bottom-[-10px] text-6xl font-ma text-[#f3f4f6] group-hover:text-[#b13b2e]/5 transition-colors duration-500">{{ poem.title[0] }}</div>
+                            <div class="flex justify-between items-center relative z-10">
+                                <div>
+                                    <h3 class="font-bold text-lg text-[#333] font-serif mb-1 group-hover:text-[#b13b2e] transition-colors">{{ poem.title }}</h3>
+                                    <div class="flex items-center space-x-2 text-xs text-[#888]">
+                                        <span class="bg-[#f3f4f6] px-1.5 py-0.5 rounded text-[#555]">{{ poem.dynasty }}</span>
+                                        <span>{{ poem.author }}</span>
+                                    </div>
+                                </div>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-[#ccc] group-hover:text-[#b13b2e]"></i>
+                            </div>
+                            <div class="mt-3 text-sm text-[#666] font-serif opacity-80 truncate border-t border-dashed border-[#eee] pt-2">{{ poem.content[0] }}...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-else class="flex-1 flex flex-col overflow-hidden relative z-10 bg-[#fdfbf7]">
+                    <div class="absolute top-4 left-8 z-30">
+                         <button @click="interpretingPoem = null" class="flex items-center space-x-1 text-[#888] hover:text-[#b13b2e] transition py-2 bg-white/50 backdrop-blur px-3 rounded-full border border-white"><i data-lucide="corner-up-left" class="w-4 h-4"></i><span class="text-xs font-bold">返回目录</span></button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto pl-8 pr-6 pt-16 pb-10 no-scrollbar">
+                        <div class="bg-white rounded-t-3xl p-8 border-x border-t border-[#eee] shadow-sm mb-0 relative">
+                             <div class="absolute top-6 right-6 w-10 h-10 border-2 border-[#b13b2e] rounded-md flex items-center justify-center opacity-80 transform rotate-12 mix-blend-multiply"><span class="text-xs text-[#b13b2e] font-bold font-zhuanshu writing-vertical">珍藏</span></div>
+                            <h2 class="text-4xl font-bold mb-4 font-ma text-[#2b2b2b] text-center tracking-widest">{{ interpretingPoem.title }}</h2>
+                            <div class="flex items-center justify-center space-x-2 text-sm text-[#888] mb-8 font-serif"><span>{{ interpretingPoem.dynasty }}</span><span class="w-1 h-1 rounded-full bg-[#ccc]"></span><span>{{ interpretingPoem.author }}</span></div>
+                            <div class="text-xl leading-loose font-serif text-[#333] text-center space-y-3 font-medium"><p v-for="(line, i) in interpretingPoem.content" :key="i">{{ line }}</p></div>
+                        </div>
+
+                        <div class="bg-[#faf9f6] rounded-b-3xl shadow-lg border border-[#eee] overflow-hidden min-h-[400px] relative">
+                            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[#b13b2e]/20 to-transparent"></div>
+                            <div class="flex justify-center py-6 space-x-4">
+                                <button v-for="tab in ['译文', '注释', '赏析']" :key="tab" @click="interpretTab = tab" class="relative px-3 py-2 text-sm font-serif transition-all duration-300" :class="interpretTab === tab ? 'text-[#b13b2e] font-bold scale-110' : 'text-[#999] hover:text-[#666]'">
+                                    {{ tab }}
+                                    <span v-if="interpretTab === tab" class="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-1 h-1 bg-[#b13b2e] rounded-full shadow-glow"></span>
+                                </button>
+                                <button @click="askAIInterpretation" class="relative px-3 py-2 text-sm font-serif transition-all duration-300 text-blue-600 font-bold flex items-center space-x-1 bg-blue-50 rounded-lg hover:bg-blue-100">
+                                    <i data-lucide="sparkles" class="w-3 h-3"></i>
+                                    <span>AI 旁征博引</span>
+                                </button>
+                            </div>
+                            <div class="px-8 pb-10">
+                                <transition mode="out-in" enter-active-class="transition duration-300 ease-out" enter-from-class="opacity-0 translate-y-2" enter-to-class="opacity-100 translate-y-0" leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100 translate-y-0" leave-to-class="opacity-0 translate-y-2">
+                                    <div :key="interpretTab" class="font-serif text-[#555] leading-8 text-justify text-[16px]">
+                                        <div v-if="aiInterpretationResult" class="bg-blue-50/50 p-6 rounded-xl border border-blue-100 shadow-sm relative mb-4">
+                                            <div class="flex items-center space-x-2 mb-3 text-blue-700 font-bold text-sm">
+                                                <i data-lucide="bot" class="w-4 h-4"></i>
+                                                <span>Gemini 深度解析</span>
+                                            </div>
+                                            <div class="prose prose-sm max-w-none text-[#444]" v-html="renderMarkdown(aiInterpretationResult)"></div>
+                                            <button @click="aiInterpretationResult = ''" class="absolute top-2 right-2 p-1 text-blue-300 hover:text-blue-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+                                        </div>
+
+                                        <div v-if="interpretTab === '译文'" class="bg-white p-6 rounded-xl border border-[#eee] shadow-sm relative"><i data-lucide="quote" class="absolute top-4 left-4 w-6 h-6 text-[#b13b2e]/10"></i><div class="relative z-10 indent-8">{{ interpretingPoem.translation || '暂无译文' }}</div></div>
+                                        <div v-if="interpretTab === '注释'" class="space-y-3">
+                                            <div v-if="interpretingPoem.annotation">
+                                                <div v-for="(note, idx) in interpretingPoem.annotation.split('\n')" :key="idx" class="flex items-start bg-white p-3 rounded-lg border border-transparent hover:border-[#eebb4d]/30 transition-colors"><span class="w-5 h-5 rounded-full bg-[#3c7463]/10 text-[#3c7463] flex items-center justify-center text-xs font-bold mr-3 mt-1.5 flex-shrink-0">{{ idx + 1 }}</span><span>{{ note }}</span></div>
+                                            </div>
+                                            <div v-else class="text-[#ccc] text-center py-4">暂无注释</div>
+                                        </div>
+                                        <div v-if="interpretTab === '赏析'" class="bg-white p-6 rounded-xl border border-[#eee] shadow-sm border-t-4 border-t-[#3c7463]/50"><div class="indent-8 leading-9">{{ interpretingPoem.appreciation || '暂无赏析' }}</div></div>
+                                    </div>
+                                </transition>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition enter-active-class="transition duration-500 ease-out" enter-from-class="translate-y-full opacity-0" enter-to-class="translate-y-0 opacity-100" leave-active-class="transition duration-300 ease-in" leave-from-class="translate-y-0 opacity-100" leave-to-class="translate-y-full opacity-0">
+            <div v-if="showAIClub" class="fixed inset-0 bg-[#fdfbf7] z-[100] flex flex-col h-full overflow-hidden">
+                <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/shippo.png')] opacity-[0.03]"></div>
+                
+                <div class="px-6 py-4 flex justify-between items-center relative z-20 border-b border-gray-200/50 bg-white/50 backdrop-blur-md">
+                    <button @click="showAIClub = false" class="w-10 h-10 rounded-full bg-white border border-[#eee] flex items-center justify-center text-[#555] hover:rotate-90 transition duration-300 shadow-sm"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    <div class="font-ma text-xl text-[#2b2b2b]">✨ AI 诗社</div>
+                    <div class="w-10"></div>
+                </div>
+
+                <div class="flex-1 flex flex-col relative z-10 overflow-hidden">
+                    <div class="flex justify-center space-x-4 py-4">
+                         <button @click="aiTab = 'fly'" class="px-6 py-2 rounded-full transition-all duration-300 font-serif font-bold text-sm" :class="aiTab === 'fly' ? 'bg-[#204368] text-white shadow-lg scale-105' : 'bg-white text-gray-500 border border-gray-200'">飞花令</button>
+                         <button @click="aiTab = 'acrostic'" class="px-6 py-2 rounded-full transition-all duration-300 font-serif font-bold text-sm" :class="aiTab === 'acrostic' ? 'bg-[#cd3f34] text-white shadow-lg scale-105' : 'bg-white text-gray-500 border border-gray-200'">藏头诗</button>
+                    </div>
+
+                    <div v-if="aiTab === 'fly'" class="flex-1 flex flex-col overflow-hidden px-4 pb-4">
+                        <div class="flex-1 overflow-y-auto space-y-4 p-4 no-scrollbar">
+                            <div v-if="flyHistory.length === 0" class="text-center text-gray-400 mt-10 font-serif">
+                                <i data-lucide="flower-2" class="w-12 h-12 mx-auto mb-2 opacity-50"></i>
+                                <p>请设定一个“令字”开始对诗</p>
+                            </div>
+                            <div v-for="(msg, i) in flyHistory" :key="i" class="flex w-full">
+                                <div class="chat-bubble font-serif shadow-sm" :class="msg.role">
+                                    <div v-if="msg.role === 'ai'" class="flex items-center space-x-2 mb-1 text-xs text-gray-400 font-bold">
+                                        <i data-lucide="bot" class="w-3 h-3"></i> <span>Gemini</span>
+                                    </div>
+                                    {{ msg.text }}
+                                </div>
+                            </div>
+                            <div v-if="isAiLoading" class="typing-indicator ml-2 p-2 bg-white rounded-xl w-16 flex items-center justify-center"><span></span><span></span><span></span></div>
+                        </div>
+                        
+                        <div class="bg-white p-3 rounded-2xl shadow-lg border border-gray-100 flex items-center space-x-2">
+                             <input v-if="!flyKeyword" v-model="flyInput" @keyup.enter="setFlyKeyword" type="text" placeholder="输入令字 (如: 月)" class="flex-1 bg-gray-50 rounded-xl px-4 py-3 outline-none font-serif text-[#333]">
+                             <input v-else v-model="flyInput" @keyup.enter="sendFlyMessage" type="text" :placeholder="`输入含“${flyKeyword}”的诗句...`" class="flex-1 bg-gray-50 rounded-xl px-4 py-3 outline-none font-serif text-[#333]">
+                             
+                             <button v-if="!flyKeyword" @click="setFlyKeyword" class="w-12 h-12 rounded-xl bg-[#204368] text-white flex items-center justify-center shadow-md active:scale-95 transition"><i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+                             <button v-else @click="sendFlyMessage" class="w-12 h-12 rounded-xl bg-[#204368] text-white flex items-center justify-center shadow-md active:scale-95 transition"><i data-lucide="send" class="w-5 h-5"></i></button>
+                        </div>
+                         <button v-if="flyKeyword" @click="resetFlyGame" class="absolute top-20 right-4 text-xs text-gray-400 underline">重开一局</button>
+                    </div>
+
+                    <div v-if="aiTab === 'acrostic'" class="flex-1 flex flex-col items-center justify-center px-6 pb-20 overflow-y-auto">
+                        <div class="w-full max-w-sm bg-white p-6 rounded-2xl shadow-xl border border-[#eebb4d]/30 relative overflow-hidden">
+                            <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/rice-paper.png')] opacity-50"></div>
+                            
+                            <h3 class="text-center font-ma text-2xl mb-6 relative z-10 text-[#cd3f34]">七步成诗</h3>
+                            
+                            <div class="mb-6 relative z-10">
+                                <label class="block text-xs font-bold text-gray-500 mb-2 tracking-widest">输入藏头字 (建议4-7字)</label>
+                                <input v-model="acrosticInput" type="text" placeholder="例如：生日快乐" class="w-full border-b-2 border-[#cd3f34]/20 bg-transparent py-2 text-center font-zhi text-2xl text-[#333] focus:border-[#cd3f34] outline-none transition-colors">
+                            </div>
+
+                            <button @click="generateAcrostic" :disabled="isAiLoading" class="w-full py-3 bg-[#cd3f34] text-white rounded-xl font-serif font-bold shadow-md hover:bg-[#b9352b] active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center relative z-10">
+                                <span v-if="!isAiLoading">✨ AI 赋诗</span>
+                                <span v-else class="typing-indicator"><span></span><span></span><span></span></span>
+                            </button>
+
+                            <div v-if="acrosticResult" class="mt-8 pt-6 border-t border-dashed border-gray-200 text-center relative z-10">
+                                <div class="font-ma text-2xl text-[#2b2b2b] leading-loose whitespace-pre-line tracking-wider">{{ acrosticResult }}</div>
+                                <div class="mt-4 flex justify-center">
+                                    <div class="w-6 h-6 border border-[#cd3f34] rounded flex items-center justify-center"><span class="text-[10px] text-[#cd3f34]">印</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </transition>
+
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted, reactive, nextTick, computed } = Vue;
+
+        function createPetals() {
+            const container = document.getElementById('petals');
+            if(!container) return;
+            const petalCount = 12; 
+            for (let i = 0; i < petalCount; i++) {
+                const petal = document.createElement('div');
+                petal.classList.add('petal');
+                petal.style.left = Math.random() * 100 + 'vw';
+                petal.style.animationDuration = Math.random() * 5 + 5 + 's';
+                petal.style.animationDelay = Math.random() * 5 + 's';
+                petal.style.width = Math.random() * 10 + 5 + 'px';
+                petal.style.height = petal.style.width;
+                container.appendChild(petal);
+            }
+        }
+
+        createApp({
+            setup() {
+                // 状态
+                const streakDays = ref(12);
+                const toastMsg = ref('');
+                const apiKey = ""; // API Key provided by environment
+
+                // 每日默写
+                const dailyPoem = ref({ part1: '大漠孤烟直', answer: '长河落日圆', title: '使至塞上', author: '王维', dynasty: '唐' });
+                const showDailyAnswer = ref(false);
+                const dailyCompleted = ref(false);
+
+                // 背诵模式
+                const isLearning = ref(false);
+                const isRecording = ref(false);
+                const isReciting = ref(false);
+                const activePoemIndex = ref(0);
+
+                // 释义模式
+                const isInterpreting = ref(false);
+                const interpretingPoem = ref(null);
+                const interpretTab = ref('译文');
+                const searchQuery = ref('');
+
+                // AI Features State
+                const showAIClub = ref(false);
+                const aiTab = ref('fly');
+                const isAiLoading = ref(false);
+                
+                // Fei Hua Ling
+                const flyKeyword = ref('');
+                const flyInput = ref('');
+                const flyHistory = ref([]); // { role: 'user' | 'ai', text: string }
+
+                // Acrostic
+                const acrosticInput = ref('');
+                const acrosticResult = ref('');
+
+                // AI Interpretation
+                const aiInterpretationResult = ref('');
+
+                // 核心数据 (Reactive)
+                const libraryPoems = [
+                    { 
+                        id: 1, title: '蜀道难', author: '李白', dynasty: '唐', 
+                        content: ['噫吁嚱，危乎高哉！', '蜀道之难，难于上青天！'],
+                        translation: '唉！好高啊，好危险啊！蜀道之难，简直难于上青天！',
+                        annotation: '噫吁嚱：蜀方言，惊叹声。\n危：高。\n蜀道：通常指连接关中和四川的道路。',
+                        appreciation: '《蜀道难》是李白最富浪漫主义色彩的代表作。诗人以变幻莫测的笔法，生动地描绘了秦蜀道路上奇丽惊险的山川，既写出了蜀道的艰难，又写出了诗人对祖国山河的热爱。'
+                    },
+                    { 
+                        id: 2, title: '使至塞上', author: '王维', dynasty: '唐', 
+                        content: ['单车欲问边，属国过居延。', '征蓬出汉塞，归雁入胡天。', '大漠孤烟直，长河落日圆。', '萧关逢候骑，都护在燕然。'],
+                        translation: '轻车简从要视察边疆，要去的地方远过居延。像蓬草飘出汉塞，像归雁飞入胡天。浩瀚沙漠中孤烟直上，黄河边上落日正圆。',
+                        annotation: '单车：轻车简从。\n属国：典属国，指附属国。\n征蓬：飘飞的蓬草。',
+                        appreciation: '这首诗描绘了塞外奇特壮丽的风光，表现了诗人对边防将士的爱国热情。其中“大漠孤烟直，长河落日圆”两句，被王国维称为“千古壮观”的名句。'
+                    },
+                    { 
+                        id: 3, title: '登高', author: '杜甫', dynasty: '唐', 
+                        content: ['无边落木萧萧下，', '不尽长江滚滚来。'],
+                        translation: '无边无际的树木萧萧地飘下落叶，望不到头的长江水滚滚奔腾而来。',
+                        annotation: '落木：落叶。\n萧萧：风吹落叶的声音。',
+                        appreciation: '这首诗是杜甫七言律诗的代表作，被誉为“古今七言律诗之冠”。全诗通过登高所见所感，抒发了诗人漂泊异乡、年老体衰的忧愁之情。'
+                    }
+                ];
+                const activePoem = ref(libraryPoems[0]);
+
+                // 计划数据 (Reactive Fix)
+                const plans = reactive([
+                    { title: '高考必背', count: 75, level: '基础', icon: 'sprout', color: '#3c7463', progress: 12, total: 75, review: 3 },
+                    { title: '中考精选', count: 40, level: '进阶', icon: 'school', color: '#204368', progress: 5, total: 40, review: 1 },
+                    { title: '宋词三百', count: 300, level: '拓展', icon: 'scroll-text', color: '#eebb4d', progress: 0, total: 300, review: 0 },
+                ]);
+                const currentPlan = ref(plans[0]);
+
+                // 工具栏
+                const tools = [
+                    { name: '智能背诵', icon: 'mic', color: '#204368', action: 'learn' },
+                    { name: '默写练习', icon: 'pen-tool', color: '#cd3f34', action: 'daily' },
+                    { name: '诗词释义', icon: 'book-open', color: '#3c7463', action: 'interpret' },
+                    { name: 'AI 诗社', icon: 'sparkles', color: '#3b82f6', action: 'ai_club', isAI: true },
+                ];
+
+                // 计算属性
+                const filteredLibrary = computed(() => {
+                    if (!searchQuery.value) return libraryPoems;
+                    const q = searchQuery.value.toLowerCase();
+                    return libraryPoems.filter(p => 
+                        p.title.includes(q) || p.author.includes(q) || p.content.join('').includes(q)
+                    );
+                });
+
+                // --- Helper Functions ---
+                const showToast = (msg) => {
+                    toastMsg.value = msg;
+                    setTimeout(() => toastMsg.value = '', 2500);
+                };
+
+                const callGemini = async (prompt) => {
+                    isAiLoading.value = true;
+                    try {
+                        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }]
+                            })
+                        });
+                        const data = await response.json();
+                        return data.candidates?.[0]?.content?.parts?.[0]?.text || "AI 正在思考中...";
+                    } catch (e) {
+                        console.error(e);
+                        return "网络似乎有些拥堵，请稍后再试。";
+                    } finally {
+                        isAiLoading.value = false;
+                    }
+                };
+
+                const renderMarkdown = (text) => {
+                    return marked.parse(text);
+                };
+
+                // --- Navigation Logic (Added) ---
+
+                const goToModelPage = () => {
+                    if (window.uni) {
+                        uni.reLaunch({ url: '/pages/model/model' });
+                    } else {
+                        console.log('跳转至AI问答');
+                    }
+                };
+				
+				const goToGamePage = () => {
+				    if (window.uni) {
+				        uni.reLaunch({ url: '/pages/game/game' });
+				    } else {
+				        console.log('跳转至AI问答');
+				    }
+				};
+
+				const goToUserPage = () => {
+				    if (window.uni) {
+				        uni.reLaunch({ url: '/pages/user/user' });
+				    } else {
+				        console.log('跳转至AI问答');
+				    }
+				};
+
+				const goToFrontPage = () => {
+				    if (window.uni) {
+				        uni.reLaunch({ url: '/pages/front/front' });
+				    } else {
+				        console.log('跳转至AI问答');
+				    }
+				};
+				const goToStudyPage = () => {
+				    if (window.uni) {
+				        uni.reLaunch({ url: '/pages/study/study' });
+				    } else {
+				        console.log('跳转至AI问答');
+				    }
+				};
+
+                // --- AI Logic ---
+
+                // 1. Fei Hua Ling
+                const setFlyKeyword = () => {
+                    if(!flyInput.value) return;
+                    flyKeyword.value = flyInput.value[0]; // Take first char
+                    flyHistory.value.push({ role: 'ai', text: `好的，令字为“${flyKeyword.value}”。请您先出句。` });
+                    flyInput.value = '';
+                };
+
+                const sendFlyMessage = async () => {
+                    if(!flyInput.value) return;
+                    const userText = flyInput.value;
+                    flyHistory.value.push({ role: 'user', text: userText });
+                    flyInput.value = '';
+
+                    const prompt = `我们正在玩“飞花令”，令字是“${flyKeyword.value}”。用户说：“${userText}”。
+                    1. 检查用户的诗句是否包含令字。如果不包含，礼貌指出。
+                    2. 如果包含，请你回答一句包含“${flyKeyword.value}”的古诗句（不要重复之前的）。
+                    3. 格式：直接输出你的诗句（出处-作者）。保持简洁，古风语气。`;
+
+                    const aiResponse = await callGemini(prompt);
+                    flyHistory.value.push({ role: 'ai', text: aiResponse });
+                };
+
+                const resetFlyGame = () => {
+                    flyKeyword.value = '';
+                    flyInput.value = '';
+                    flyHistory.value = [];
+                };
+
+                // 2. Acrostic
+                const generateAcrostic = async () => {
+                    if(!acrosticInput.value) return;
+                    acrosticResult.value = '';
+                    const prompt = `请以“${acrosticInput.value}”为藏头，写一首五言绝句或七言绝句。
+                    要求：意境优美，押韵工整，符合格律。
+                    只输出诗句，不要标题和解释。换行显示。`;
+
+                    const res = await callGemini(prompt);
+                    acrosticResult.value = res;
+                };
+
+                // 3. AI Interpretation
+                const askAIInterpretation = async () => {
+                    if(!interpretingPoem.value) return;
+                    aiInterpretationResult.value = '';
+                    const p = interpretingPoem.value;
+                    const prompt = `请深度赏析这首诗：${p.title}（${p.dynasty}·${p.author}）。
+                    内容：${p.content.join('')}。
+                    要求：
+                    1. 介绍创作背景。
+                    2. 深度解析核心意象和情感。
+                    3. 语言风格赏析。
+                    4. 使用 Markdown 格式，层级清晰，语言优美，富有文学性。`;
+
+                    const res = await callGemini(prompt);
+                    aiInterpretationResult.value = res;
+                };
+
+
+                // --- Navigation Logic ---
+                const switchPlan = (plan) => {
+                    currentPlan.value = plan;
+                    showToast(`已展开书卷：${plan.title}`);
+                };
+
+                const toggleDailyAnswer = () => {
+                    if (dailyCompleted.value) return;
+                    showDailyAnswer.value = !showDailyAnswer.value;
+                };
+
+                const completeDaily = () => {
+                    dailyCompleted.value = true;
+                    showDailyAnswer.value = true;
+                    streakDays.value++;
+                    showToast('落笔生花！连续修习 +1');
+                };
+
+                // 背诵逻辑
+                const startLearning = (index = 0) => {
+                    activePoemIndex.value = index % libraryPoems.length;
+                    activePoem.value = libraryPoems[activePoemIndex.value];
+                    isLearning.value = true;
+                    isRecording.value = false;
+                    nextTick(() => lucide.createIcons());
+                };
+                const closeLearning = () => { isLearning.value = false; isRecording.value = false; };
+                const toggleRecording = () => {
+                    isRecording.value = !isRecording.value;
+                    if (isRecording.value) { isReciting.value = true; showToast('请朗声背诵...'); } 
+                    else { isReciting.value = false; }
+                };
+                const nextPoem = () => {
+                    showToast('温故知新，善哉！');
+                    if (currentPlan.value.progress < currentPlan.value.total) currentPlan.value.progress++;
+                    setTimeout(() => {
+                        startLearning(activePoemIndex.value + 1);
+                    }, 800);
+                };
+
+                // 释义逻辑
+                const openInterpretation = () => {
+                    isInterpreting.value = true;
+                    interpretingPoem.value = null;
+                    searchQuery.value = '';
+                    nextTick(() => lucide.createIcons());
+                };
+                const closeInterpretation = () => { isInterpreting.value = false; };
+                const selectPoemForInterpret = (poem) => {
+                    interpretingPoem.value = poem;
+                    interpretTab.value = '译文';
+                    aiInterpretationResult.value = ''; // Reset AI result
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const handleToolClick = (tool) => {
+                    if (tool.action === 'learn') startLearning(0);
+                    else if (tool.action === 'daily') {
+                        const el = document.getElementById('daily-section');
+                        if(el) el.scrollIntoView({behavior: 'smooth'});
+                        showToast('请移步下方日课');
+                    } else if (tool.action === 'interpret') {
+                        openInterpretation();
+                    } else if (tool.action === 'ai_club') {
+                        showAIClub.value = true;
+                        nextTick(() => lucide.createIcons());
+                    } else {
+                        showToast('此功能正在研墨中...');
+                    }
+                };
+
+                onMounted(() => {
+                    lucide.createIcons();
+                    createPetals();
+                });
+
+                return {
+                    streakDays, toastMsg,
+                    dailyPoem, showDailyAnswer, dailyCompleted,
+                    isLearning, isRecording, isReciting, activePoem, activePoemIndex,
+                    isInterpreting, interpretingPoem, interpretTab, searchQuery, filteredLibrary,
+                    plans, currentPlan, tools,
+                    switchPlan, toggleDailyAnswer, completeDaily,
+                    startLearning, closeLearning, toggleRecording, nextPoem,
+                    openInterpretation, closeInterpretation, selectPoemForInterpret,
+                    handleToolClick,
+                    // AI Refs
+                    showAIClub, aiTab, flyKeyword, flyInput, flyHistory, 
+                    acrosticInput, acrosticResult, isAiLoading, aiInterpretationResult,
+                    // AI Methods
+                    setFlyKeyword, sendFlyMessage, resetFlyGame, generateAcrostic, askAIInterpretation, renderMarkdown,
+                    // Navigation
+                    goToModelPage, goToUserPage, goToGamePage, goToFrontPage,goToStudyPage
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

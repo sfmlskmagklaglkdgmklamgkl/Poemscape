@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PoemScape - 寻觅</title>
+	<!-- 【必须】UniApp WebView JS Bridge -->
+	<script src="https://unpkg.com/@dcloudio/uni-webview-js@0.0.3/index.js"></script>
+
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@300;400;700&display=swap" rel="stylesheet">
+    <!-- 引入 Lucide 图标 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* --- 核心变量定义 --- */
+        :root {
+            --bg-paper: #F7F3E8; /* 宣纸底色 */
+            --ink-black: #1A1A1A; /* 浓墨 */
+            --ink-grey: #5C5C5C;  /* 淡墨 */
+            --cinnabar: #B93A3A;  /* 朱砂红 */
+            --stone-500: #78716c;
+        }
+
+        /* --- 全局样式重置 --- */
+        body {
+            background-color: #F7F3E8;
+            font-family: 'Noto Serif SC', serif;
+            color: var(--ink-black);
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- 模拟手机容器 --- */
+        #app {
+            background-color: var(--bg-paper);
+            min-height: 100vh;
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            background-image: radial-gradient(#d6d2c4 1px, transparent 1px);
+            background-size: 20px 20px;
+            padding-top: 88px; /* 留出头部高度 (44px nav + 44px tabs) */
+        }
+
+        @media (min-width: 600px) {
+            #app {
+                max-width: 430px;
+                box-shadow: 0 0 40px rgba(0,0,0,0.5);
+                margin: 20px auto;
+                min-height: calc(100vh - 40px);
+                border-radius: 20px;
+                overflow: hidden; /* 隐藏滚动条 */
+            }
+            ::-webkit-scrollbar { width: 0px; background: transparent; }
+        }
+
+        /* --- 字体工具 --- */
+        .font-title { font-family: 'Ma Shan Zheng', cursive; }
+
+        /* --- Header --- */
+        .custom-header {
+            position: absolute; /* 在模拟容器内绝对定位，跟随页面或固定 */
+            top: 0; left: 0; width: 100%;
+            z-index: 100;
+            background-color: rgba(247, 243, 232, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+        /* 模拟固定在手机顶部 */
+        @media (min-width: 600px) { .custom-header { position: absolute; } }
+        @media (max-width: 599px) { .custom-header { position: fixed; } }
+
+        .header-bar {
+            display: flex;
+            align-items: center;
+            padding: 12px 16px 8px; /* 增加顶部 padding 避开状态栏 */
+            height: 54px;
+        }
+        .back-btn { padding: 8px 8px 8px 0; cursor: pointer; }
+        
+        .search-input-box {
+            flex: 1;
+            height: 36px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            margin: 0 12px;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        .nav-input {
+            flex: 1;
+            border: none;
+            background: transparent;
+            font-size: 14px;
+            margin-left: 8px;
+            color: #1c1917;
+            outline: none;
+            font-family: 'Noto Serif SC', serif;
+        }
+        .nav-input::placeholder { color: #a8a29e; }
+        .clear-btn { padding: 4px; cursor: pointer; display: flex; }
+        .search-text-btn { font-size: 14px; color: #44403c; font-weight: 500; cursor: pointer; }
+
+        /* --- Tabs --- */
+        .filter-tabs {
+            display: flex;
+            justify-content: space-around;
+            height: 40px;
+            align-items: center;
+        }
+        .tab-item {
+            position: relative;
+            padding: 0 16px;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .tab-text {
+            font-size: 14px;
+            color: #78716c;
+            font-family: 'Ma Shan Zheng', cursive;
+            letter-spacing: 1px;
+            transition: all 0.3s;
+        }
+        .tab-item.active .tab-text {
+            color: var(--cinnabar);
+            font-size: 16px;
+            font-weight: bold;
+        }
+        .active-line {
+            position: absolute;
+            bottom: 4px;
+            width: 20px;
+            height: 3px;
+            background-color: var(--cinnabar);
+            border-radius: 2px;
+        }
+
+        /* --- Section & Cards --- */
+        .section-block { padding: 20px 20px 0 20px; }
+        .section-title {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #44403c;
+        }
+        .red-mark {
+            width: 4px; height: 14px;
+            background-color: var(--cinnabar);
+            margin-right: 8px;
+            border-radius: 2px;
+        }
+
+        .ink-card {
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(0,0,0,0.03);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+        .ink-card:active { transform: scale(0.99); }
+
+        /* Author List */
+        .author-card {
+            display: flex;
+            align-items: center;
+            background-color: rgba(255, 255, 255, 0.6);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid rgba(0,0,0,0.03);
+            cursor: pointer;
+        }
+        .author-avatar {
+            width: 48px; height: 48px;
+            border-radius: 50%;
+            border: 2px solid #e7e5e4;
+            margin-right: 12px;
+            object-fit: cover;
+        }
+        .author-info { flex: 1; }
+        .author-name { font-size: 15px; font-weight: bold; color: #1c1917; margin-right: 8px; }
+        .dynasty-badge {
+            display: inline-block;
+            background-color: #292524;
+            padding: 1px 4px;
+            border-radius: 4px;
+            vertical-align: middle;
+        }
+        .dynasty-text { color: var(--bg-paper); font-size: 10px; line-height: 1; }
+        .author-desc { font-size: 12px; color: #78716c; margin-top: 4px; }
+
+        /* Poem List */
+        .card-header {
+            display: flex; justify-content: space-between; align-items: baseline;
+            margin-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 8px;
+        }
+        .poem-title { font-size: 16px; font-weight: bold; color: #1c1917; }
+        .poem-meta { font-size: 12px; color: #78716c; }
+        .preview-line { font-size: 14px; color: #44403c; line-height: 1.6; font-family: serif; }
+        .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+        .tag-item { background: #f5f5f4; padding: 2px 6px; border-radius: 4px; font-size: 10px; color: #78716c; margin-right: 6px; }
+        .action-text { font-size: 11px; color: var(--cinnabar); font-weight: 500; }
+
+        /* Loading & Empty */
+        .loading-state { padding-top: 100px; text-align: center; color: #a8a29e; }
+        .spin-anim { animation: spin 1.5s linear infinite; display: inline-block; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        
+        .empty-state { padding-top: 80px; text-align: center; padding-left: 32px; padding-right: 32px; }
+        .empty-title { font-size: 16px; font-weight: bold; color: #57534e; margin-top: 16px; }
+        .empty-desc { font-size: 12px; color: #a8a29e; line-height: 1.8; margin-bottom: 32px; }
+        .sug-tags { display: flex; gap: 12px; justify-content: center; margin-top: 12px; }
+        .sug-tag {
+            background: #fff; border: 1px solid #e7e5e4; padding: 6px 16px;
+            border-radius: 99px; font-size: 12px; color: #57534e; cursor: pointer;
+        }
+
+        /* Keyword Highlight */
+        .hl { color: var(--cinnabar); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- Header -->
+    <div class="custom-header">
+        <div class="header-bar">
+            <!-- Back Button -->
+            <div class="back-btn" @click="goBack">
+                <i data-lucide="chevron-left" class="w-6 h-6 text-stone-700"></i>
+            </div>
+            
+            <!-- Input -->
+            <div class="search-input-box">
+                <i data-lucide="search" class="w-4 h-4 text-gray-400"></i>
+                <input 
+                    type="text" 
+                    v-model="searchKeyword" 
+                    class="nav-input" 
+                    placeholder="再次寻觅..."
+                    @keyup.enter="doSearch"
+                >
+                <div v-if="searchKeyword" class="clear-btn" @click="clearSearch">
+                    <i data-lucide="x-circle" class="w-3.5 h-3.5 text-gray-400"></i>
+                </div>
+            </div>
+            
+            <!-- Search Button -->
+            <div class="search-text-btn" @click="doSearch">
+                <span>搜索</span>
+            </div>
+        </div>
+        
+        <!-- Tabs -->
+        <div class="filter-tabs">
+            <div 
+                v-for="tab in tabs" 
+                :key="tab.key" 
+                class="tab-item" 
+                :class="{ 'active': currentTab === tab.key }"
+                @click="currentTab = tab.key"
+            >
+                <span class="tab-text">{{ tab.name }}</span>
+                <div class="active-line" v-if="currentTab === tab.key"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        
+        <!-- Loading -->
+        <div v-if="isLoading" class="loading-state">
+            <i data-lucide="loader" class="w-8 h-8 spin-anim mb-4"></i>
+            <div class="text-xs font-serif">正在翻阅古籍...</div>
+        </div>
+
+        <!-- Results -->
+        <div v-else-if="hasResults">
+            
+            <!-- Author Section -->
+            <div v-if="(currentTab === 'all' || currentTab === 'author') && authorResults.length > 0" class="section-block">
+                <div class="section-title" v-if="currentTab === 'all'">
+                    <div class="red-mark"></div>
+                    <span>相关诗人</span>
+                </div>
+                
+                <div class="author-list">
+                    <div v-for="(author, index) in authorResults" :key="index" class="author-card" @click="goToAuthorDetail(author)">
+                        <!-- 修改点：增加 @error 事件，处理图片加载失败的情况 -->
+                        <img 
+                            :src="getAuthorAvatar(author)" 
+                            class="author-avatar" 
+                            @error="handleImgError($event, author)"
+                        >
+                        <div class="author-info">
+                            <div style="display: flex; align-items: center; margin-bottom: 4px;">
+                                <span class="author-name" v-html="highlightText(author.name)"></span>
+                                <div class="dynasty-badge"><span class="dynasty-text">{{ author.dynasty }}</span></div>
+                            </div>
+                            <div class="author-desc">{{ author.desc }}</div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-gray-300"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Poem Section -->
+            <div v-if="(currentTab === 'all' || currentTab === 'poem') && poemResults.length > 0" class="section-block">
+                <div class="section-title" v-if="currentTab === 'all'">
+                    <div class="red-mark"></div>
+                    <span>相关诗词</span>
+                </div>
+
+                <div class="poem-list">
+                    <div v-for="(poem, index) in poemResults" :key="index" class="ink-card" @click="goToPoemDetail(poem)">
+                        <div class="card-header">
+                            <span class="poem-title" v-html="highlightText(poem.title)"></span>
+                            <div class="poem-meta">
+                                <span style="margin-right: 4px;">[{{ poem.dynasty }}]</span>
+                                <span>{{ poem.author }}</span>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <div v-for="(line, lIdx) in poem.content.slice(0, 2)" :key="lIdx" class="preview-line">
+                                <span v-html="highlightText(line)"></span>
+                            </div>
+                            <span v-if="poem.content.length > 2" style="font-size: 12px; color: #a8a29e;">......</span>
+                        </div>
+                        <div class="card-footer">
+                            <div style="display: flex;">
+                                <div v-for="tag in poem.tags" :key="tag" class="tag-item">
+                                    {{ tag }}
+                                </div>
+                            </div>
+                            <span class="action-text">查看详情</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div v-else class="empty-state">
+            <i data-lucide="search-x" class="w-16 h-16 text-stone-200 mb-4 stroke-1"></i>
+            <div class="empty-title">未寻得相关内容</div>
+            <div class="empty-desc">众里寻他千百度，蓦然回首，<br/>那人却在灯火阑珊处。</div>
+            <div style="width: 100%; border-top: 1px dashed #d6d3d1; padding-top: 20px;">
+                <div style="font-size: 12px; color: #78716c; margin-bottom: 12px;">或是尝试：</div>
+                <div class="sug-tags">
+                    <div class="sug-tag" @click="quickSearch('李白')">李白</div>
+                    <div class="sug-tag" @click="quickSearch('咏月')">咏月</div>
+                    <div class="sug-tag" @click="quickSearch('苏轼')">苏轼</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Padding bottom -->
+        <div style="height: 40px;"></div>
+    </div>
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+    createApp({
+        setup() {
+            const searchKeyword = ref('');
+            const currentTab = ref('all');
+            const isLoading = ref(false);
+
+            const tabs = [
+                { name: '综合', key: 'all' },
+                { name: '诗词', key: 'poem' },
+                { name: '诗人', key: 'author' }
+            ];
+
+            const defaultAvatars = [
+                'https://www.gushiwen.org/authorImg/libai.jpg',
+                'https://www.gushiwen.org/authorImg/dufu.jpg',
+                'https://www.gushiwen.org/authorImg/sushi.jpg',
+                'https://www.gushiwen.org/authorImg/baijuyi.jpg',
+                'https://www.gushiwen.org/authorImg/wangwei.jpg',
+                'https://www.gushiwen.org/authorImg/liqingzhao.jpg',
+                'https://www.gushiwen.org/authorImg/xinqiji.jpg',
+                'https://www.gushiwen.org/authorImg/taoqs.jpg'
+            ];
+
+            const getAuthorAvatar = (author) => {
+                // 如果数据库里有头像URL且不为空，则使用
+                if (author.avatar && author.avatar.trim() !== '') return author.avatar;
+                
+                // 否则使用哈希算法分配默认图
+                let hash = 0;
+                for (let i = 0; i < author.name.length; i++) {
+                    hash += author.name.charCodeAt(i);
+                }
+                const index = hash % defaultAvatars.length;
+                return defaultAvatars[index];
+            };
+
+            const handleImgError = (e, author) => {
+                const colors = ['#f5f5f4', '#fce7f3', '#dcfce7', '#e7e5e4'];
+                const color = colors[author.name.length % colors.length];
+                const surname = author.name[0]; 
+                const svg = `
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="background-color: ${color};">
+                        <text x="50" y="60" font-family="'Noto Serif SC', serif" font-weight="bold" font-size="50" fill="#57534e" text-anchor="middle">${surname}</text>
+                    </svg>
+                `;
+                e.target.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+            };
+
+            const authorResults = ref([]);
+            const poemResults = ref([]);
+
+            const hasResults = computed(() => {
+                if (currentTab.value === 'all') return authorResults.value.length > 0 || poemResults.value.length > 0;
+                if (currentTab.value === 'poem') return poemResults.value.length > 0;
+                if (currentTab.value === 'author') return authorResults.value.length > 0;
+                return false;
+            });
+
+            onMounted(() => {
+                lucide.createIcons();
+                const params = new URLSearchParams(window.location.search);
+                const key = params.get('key');
+                if (key) {
+                    searchKeyword.value = decodeURIComponent(key);
+                    doSearch();
+                }
+                // 移除初始化自动搜索，或者根据需要保留
+            });
+
+            const goBack = () => window.history.back();
+            const clearSearch = () => searchKeyword.value = '';
+            const quickSearch = (key) => {
+                searchKeyword.value = key;
+                doSearch();
+            };
+            
+            const highlightText = (text) => {
+                if (!searchKeyword.value || !text) return text;
+                // 转义正则特殊字符，防止报错
+                const safeKeyword = searchKeyword.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const reg = new RegExp(safeKeyword, 'g');
+                return String(text).replace(reg, `<span class="hl">${searchKeyword.value}</span>`);
+            };
+
+            // --- 修改核心：对接后端 API ---
+            const doSearch = async () => {
+                if (!searchKeyword.value.trim()) return;
+                
+                isLoading.value = true;
+                
+                try {
+                    // 调用本地 Python 后端接口
+                    const response = await fetch(`http://127.0.0.1:5000/api/search?q=${encodeURIComponent(searchKeyword.value)}`);
+                    if (!response.ok) {
+                        throw new Error('Network response was not ok');
+                    }
+                    
+                    const data = await response.json();
+                    
+                    // 将后端返回的数据赋值给响应式变量
+                    authorResults.value = data.authors;
+                    poemResults.value = data.poems;
+                    
+                } catch (error) {
+                    console.error('Searching error:', error);
+                    // 可以在这里加一个简单的错误提示 toast
+                } finally {
+                    isLoading.value = false;
+                    // 等待 DOM 更新后重新渲染图标
+                    nextTick(() => lucide.createIcons());
+                }
+            };
+
+            const goToAuthorDetail = (author) => console.log('Go to Author ID:', author.id);
+            const goToPoemDetail = (poem) => console.log('Go to Poem ID:', poem.id);
+
+            return {
+                searchKeyword,
+                currentTab,
+                isLoading,
+                tabs,
+                authorResults,
+                poemResults,
+                hasResults,
+                goBack,
+                clearSearch,
+                quickSearch,
+                highlightText,
+                doSearch,
+                goToAuthorDetail,
+                goToPoemDetail,
+                getAuthorAvatar,
+                handleImgError
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
