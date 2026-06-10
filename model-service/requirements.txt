@@ -1,0 +1,13 @@
+# Install a CUDA-compatible PyTorch build separately for the AutoDL image.
+# Install faiss-gpu separately when GPU-backed FAISS is required.
+datasets
+fastapi
+matplotlib
+numpy
+opencc-python-reimplemented
+peft
+sentence-transformers
+tqdm
+transformers
+trl
+uvicorn
